@@ -12,22 +12,29 @@ jobs:
   sync-instruments:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
       - name: Check secure Supabase configuration
+        id: config
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           if [[ -z "$SUPABASE_URL" || -z "$SUPABASE_SERVICE_ROLE_KEY" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
             echo "::notice::Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY repository secrets to enable syncing."
-            exit 0
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/checkout@v4
+        if: steps.config.outputs.configured == 'true'
+      - uses: actions/setup-python@v5
+        if: steps.config.outputs.configured == 'true'
+        with:
+          python-version: "3.11"
       - name: Install BharatTrader data dependencies
+        if: steps.config.outputs.configured == 'true'
         run: pip install -e .
       - name: Download, validate and upsert instrument master
+        if: steps.config.outputs.configured == 'true'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
