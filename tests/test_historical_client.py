@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -36,7 +36,7 @@ def test_historical_client_sends_documented_payload_and_validates_response() -> 
             exchange="NSE",
             symbol_token="2885",
             interval="ONE_MINUTE",
-            from_date=datetime(2026, 12, 27, 9, 15, tzinfo=timezone.utc),
+            from_date=datetime(2026, 12, 27, 9, 15, tzinfo=UTC),
             to_date=datetime(2026, 12, 27, 9, 16, tzinfo=timezone.utc),
         )
     request = requests[0]
