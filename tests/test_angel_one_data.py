@@ -108,3 +108,12 @@ def test_sync_command_builds_rows_without_network_or_credentials() -> None:
     assert rows[0]["symbol_token"] == "2885"
     assert rows[0]["segment"] == "equity"
     assert rows[0]["source"] == "angel_one"
+
+def test_instrument_master_skips_malformed_expiry_contract() -> None:
+    result = normalize_instrument_master([{
+        "token": "111", "symbol": "BAD27XYZ2027FUT", "name": "BAD",
+        "exch_seg": "nse_fo", "instrumenttype": "FUTIDX",
+        "expiry": "27XYZ2027", "lotsize": "65",
+    }])
+    assert result.instruments == ()
+    assert result.skipped_rows == 1
