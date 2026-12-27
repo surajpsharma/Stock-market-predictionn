@@ -37,7 +37,7 @@ def test_historical_client_sends_documented_payload_and_validates_response() -> 
             symbol_token="2885",
             interval="ONE_MINUTE",
             from_date=datetime(2026, 12, 27, 9, 15, tzinfo=UTC),
-            to_date=datetime(2026, 12, 27, 9, 16, tzinfo=timezone.utc),
+            to_date=datetime(2026, 12, 27, 9, 16, tzinfo=UTC),
         )
     request = requests[0]
     assert request.headers["X-PrivateKey"] == "test-key"
@@ -64,9 +64,11 @@ def test_historical_client_rejects_unsupported_exchange_and_oversized_range() ->
 
 
 def test_historical_client_rejects_naive_datetimes() -> None:
-    with AngelOneHistoricalClient(session()) as api:
-        with pytest.raises(ValueError, match="timezone-aware"):
-            api.fetch_candles(
+    with (
+        AngelOneHistoricalClient(session()) as api,
+        pytest.raises(ValueError, match="timezone-aware"),
+    ):
+        api.fetch_candles(
                 exchange="NSE", symbol_token="1", interval="ONE_DAY",
                 from_date=datetime(2026, 1, 1),
                 to_date=datetime(2026, 1, 2),
