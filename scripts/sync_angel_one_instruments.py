@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import argparse
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -70,7 +70,7 @@ def main() -> int:
     args = parser.parse_args()
 
     result = download_instrument_master()
-    updated_at = datetime.now(timezone.utc)
+    updated_at = datetime.now(UTC)
     rows = build_rows(result.instruments, updated_at=updated_at)
     print(
         f"Validated {len(rows)} instruments; skipped {result.skipped_rows} "
