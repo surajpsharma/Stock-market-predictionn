@@ -33,6 +33,8 @@ class Instrument:
     instrument_type: str
     expiry: str | None
     strike_raw: str | None
+    strike_price: Decimal | None
+    option_type: str | None
     lot_size: int
     tick_size: Decimal | None
     underlying: str | None
@@ -108,8 +110,11 @@ def normalize_instrument_master(
                 except ValueError:
                     expiry = expiry_raw
             tick_size_raw = _optional_decimal(row.get("tick_size"))
-            # Angel One expresses tick_size in paise.
+            # Angel One expresses tick_size and option strike in paise.
             tick_size = tick_size_raw / Decimal("100") if tick_size_raw is not None else None
+            strike_value = _optional_decimal(row.get("strike"))
+            strike_price = strike_value / Decimal("100") if strike_value is not None else None
+            option_type = "CE" if symbol.endswith("CE") else "PE" if symbol.endswith("PE") else None
             instrument = Instrument(
                 token=token,
                 symbol=symbol,
@@ -118,6 +123,8 @@ def normalize_instrument_master(
                 instrument_type=str(row.get("instrumenttype", "")).strip().upper(),
                 expiry=expiry,
                 strike_raw=str(row.get("strike")).strip() if row.get("strike") not in (None, "") else None,
+                strike_price=strike_price,
+                option_type=option_type,
                 lot_size=lot_size,
                 tick_size=tick_size,
                 underlying=str(row.get("name", "")).strip().upper() or None,
@@ -198,3 +205,42 @@ def download_instrument_master(*, timeout_seconds: float = 45.0) -> InstrumentIm
         return parse_instrument_master(b"".join(chunks))
     except httpx.HTTPError as exc:
         raise RuntimeError(f"Angel One instrument master download failed: {exc}") from exc
+
+
+def instrument_to_supabase_row(
+    instrument: Instrument, *, updated_at: datetime
+) -> dict[str, Any]:
+    """Map a normalized contract into the existing public.instruments schema."""
+    if updated_at.tzinfo is None or updated_at.utcoffset() is None:
+        raise ValueError("updated_at must be timezone-aware")
+    if instrument.exchange in {"NSE", "BSE"}:
+        segment = "equity" if instrument.instrument_type in {"", "EQ"} else "other"
+    elif instrument.exchange in {"NFO", "BFO"}:
+        if instrument.option_type:
+            segment = "options"
+        elif instrument.instrument_type.startswith("FUT"):
+            segment = "futures"
+        else:
+            segment = "other"
+    elif instrument.exchange == "CDS":
+        segment = "currency"
+    elif instrument.exchange in {"MCX", "NCX"}:
+        segment = "commodity"
+    else:
+        segment = "other"
+    return {
+        "exchange": instrument.exchange,
+        "symbol": instrument.symbol,
+        "name": instrument.name or None,
+        "segment": segment,
+        "instrument_type": instrument.instrument_type or None,
+        "expiry_date": instrument.expiry,
+        "strike_price": str(instrument.strike_price) if instrument.strike_price is not None else None,
+        "option_type": instrument.option_type,
+        "lot_size": instrument.lot_size,
+        "symbol_token": instrument.token,
+        "tick_size": str(instrument.tick_size) if instrument.tick_size is not None else None,
+        "source": "angel_one",
+        "is_active": True,
+        "instrument_master_updated_at": updated_at.isoformat(),
+    }
