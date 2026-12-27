@@ -3,12 +3,11 @@ from datetime import datetime, timezone
 import pytest
 
 from bharattrader.data.angel_one import (
+    instrument_to_supabase_row,
     normalize_historical_candles,
     normalize_instrument_master,
     parse_instrument_master,
-    instrument_to_supabase_row,
 )
-
 
 def test_instrument_master_normalizes_supported_contracts_and_counts_skips() -> None:
     result = normalize_instrument_master([
@@ -31,7 +30,6 @@ def test_instrument_master_normalizes_supported_contracts_and_counts_skips() -> 
     assert result.skipped_rows == 1
     assert result.unsupported_exchange_rows == 1
 
-
 def test_instrument_master_deduplicates_exchange_token() -> None:
     rows = [
         {"token": "1", "symbol": "ABC", "exch_seg": "NSE"},
@@ -41,7 +39,6 @@ def test_instrument_master_deduplicates_exchange_token() -> None:
     assert len(result.instruments) == 1
     assert result.skipped_rows == 1
 
-
 def test_historical_candles_validate_and_preserve_timezone() -> None:
     candles = normalize_historical_candles([
         ["2026-12-27T09:15:00+05:30", "100", "103", "99", "102", "1200"],
@@ -50,7 +47,6 @@ def test_historical_candles_validate_and_preserve_timezone() -> None:
     assert len(candles) == 2
     assert candles[0].volume == 1200
     assert candles[0].timestamp.utcoffset().total_seconds() == 19800
-
 
 @pytest.mark.parametrize("rows", [
     [["2026-12-27T09:15:00", 100, 103, 99, 102, 100]],
@@ -65,8 +61,6 @@ def test_historical_candles_reject_bad_rows(rows) -> None:
     with pytest.raises(ValueError):
         normalize_historical_candles(rows)
 
-
-
 def test_official_master_exchange_aliases_and_tick_size_units() -> None:
     result = parse_instrument_master(
         b'[{"token":"2885","symbol":"RELIANCE-EQ","name":"RELIANCE",'
@@ -77,13 +71,10 @@ def test_official_master_exchange_aliases_and_tick_size_units() -> None:
     assert result.instruments[0].exchange == "NSE"
     assert result.instruments[0].tick_size == 0.05
 
-
 @pytest.mark.parametrize("payload", [b"", b"not-json", b"{}", b"[null]"])
 def test_instrument_master_parser_rejects_invalid_payload(payload: bytes) -> None:
     with pytest.raises(ValueError):
         parse_instrument_master(payload)
-
-
 
 def test_option_contract_maps_to_existing_supabase_instrument_columns() -> None:
     result = normalize_instrument_master([{
@@ -102,8 +93,6 @@ def test_option_contract_maps_to_existing_supabase_instrument_columns() -> None:
     assert row["symbol_token"] == "98765"
     assert row["tick_size"] == "0.05"
     assert row["source"] == "angel_one"
-
-
 
 def test_sync_command_builds_rows_without_network_or_credentials() -> None:
     from scripts.sync_angel_one_instruments import build_rows
