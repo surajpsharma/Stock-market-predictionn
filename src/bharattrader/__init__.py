@@ -1,0 +1,1 @@
+"""BharatTrader AI application package."""
