@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
+import json
 from typing import Any
 
 import httpx
@@ -116,7 +116,7 @@ def normalize_instrument_master(
             # Angel One expresses tick_size and option strike in paise.
             tick_size = tick_size_raw / Decimal(100) if tick_size_raw is not None else None
             strike_value = _optional_decimal(row.get("strike"))
-            strike_price = strike_value / Decimal("100") if strike_value is not None else None
+            strike_price = strike_value / Decimal(100) if strike_value is not None else None
             option_type = "CE" if symbol.endswith("CE") else "PE" if symbol.endswith("PE") else None
             instrument = Instrument(
                 token=token,
