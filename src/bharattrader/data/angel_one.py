@@ -114,7 +114,7 @@ def normalize_instrument_master(
                     raise ValueError("invalid contract expiry format") from exc
             tick_size_raw = _optional_decimal(row.get("tick_size"))
             # Angel One expresses tick_size and option strike in paise.
-            tick_size = tick_size_raw / Decimal("100") if tick_size_raw is not None else None
+            tick_size = tick_size_raw / Decimal(100) if tick_size_raw is not None else None
             strike_value = _optional_decimal(row.get("strike"))
             strike_price = strike_value / Decimal("100") if strike_value is not None else None
             option_type = "CE" if symbol.endswith("CE") else "PE" if symbol.endswith("PE") else None
@@ -181,7 +181,7 @@ def parse_instrument_master(payload: bytes) -> InstrumentImportResult:
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("Instrument master is not valid UTF-8 JSON") from exc
     if not isinstance(rows, list):
-        raise ValueError("Instrument master JSON root must be an array")
+        raise TypeError("Instrument master JSON root must be an array")
     if not rows or not all(isinstance(row, dict) for row in rows):
         raise ValueError("Instrument master must contain a non-empty array of objects")
     return normalize_instrument_master(rows)
@@ -192,8 +192,10 @@ def download_instrument_master(*, timeout_seconds: float = 45.0) -> InstrumentIm
     if timeout_seconds <= 0:
         raise ValueError("timeout_seconds must be positive")
     try:
-        with httpx.Client(timeout=timeout_seconds, follow_redirects=True) as client:
-            with client.stream("GET", INSTRUMENT_MASTER_URL) as response:
+        with (
+            httpx.Client(timeout=timeout_seconds, follow_redirects=True) as client,
+            client.stream("GET", INSTRUMENT_MASTER_URL) as response,
+        ):
                 response.raise_for_status()
                 content_length = response.headers.get("content-length")
                 if content_length and int(content_length) > MAX_INSTRUMENT_MASTER_BYTES:
