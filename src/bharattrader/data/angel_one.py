@@ -110,8 +110,8 @@ def normalize_instrument_master(
                 # Angel One commonly supplies DDMMMYYYY; preserve unparseable values for audit.
                 try:
                     expiry = datetime.strptime(expiry_raw.upper(), "%d%b%Y").date().isoformat()
-                except ValueError:
-                    expiry = expiry_raw
+                except ValueError as exc:
+                    raise ValueError("invalid contract expiry format") from exc
             tick_size_raw = _optional_decimal(row.get("tick_size"))
             # Angel One expresses tick_size and option strike in paise.
             tick_size = tick_size_raw / Decimal("100") if tick_size_raw is not None else None
