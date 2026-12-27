@@ -1,6 +1,6 @@
-import pytest
-
 from datetime import datetime, timezone
+
+import pytest
 
 from bharattrader.data.angel_one import (
     normalize_historical_candles,
@@ -102,3 +102,20 @@ def test_option_contract_maps_to_existing_supabase_instrument_columns() -> None:
     assert row["symbol_token"] == "98765"
     assert row["tick_size"] == "0.05"
     assert row["source"] == "angel_one"
+
+
+
+def test_sync_command_builds_rows_without_network_or_credentials() -> None:
+    from scripts.sync_angel_one_instruments import build_rows
+
+    result = normalize_instrument_master([{
+        "token": "2885", "symbol": "RELIANCE-EQ", "name": "RELIANCE",
+        "exch_seg": "nse_cm", "instrumenttype": "", "lotsize": "1",
+        "tick_size": "5",
+    }])
+    rows = build_rows(
+        result.instruments, updated_at=datetime(2026, 12, 27, tzinfo=timezone.utc)
+    )
+    assert rows[0]["symbol_token"] == "2885"
+    assert rows[0]["segment"] == "equity"
+    assert rows[0]["source"] == "angel_one"
