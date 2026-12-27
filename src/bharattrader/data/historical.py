@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+import time
+from typing import Self
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -67,10 +67,10 @@ class AngelOneHistoricalClient:
         if self._owns_client:
             self._client.close()
 
-    def __enter__(self) -> AngelOneHistoricalClient:
+    def __enter__(self) -> Self:
         return self
 
-    def __exit__(self, *_: Any) -> None:
+    def __exit__(self, *_: object) -> None:
         self.close()
 
     def fetch_candles(
