@@ -1,13 +1,27 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+import httpx
 
-SUPPORTED_EXCHANGES = frozenset({"NSE", "BSE", "NFO", "BFO", "CDS", "MCX", "NCX"})
+
+INSTRUMENT_MASTER_URL = "https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json"
+MAX_INSTRUMENT_MASTER_BYTES = 80 * 1024 * 1024
+EXCHANGE_ALIASES = {
+    "NSE": "NSE", "NSE_CM": "NSE",
+    "BSE": "BSE", "BSE_CM": "BSE",
+    "NFO": "NFO", "NSE_FO": "NFO",
+    "BFO": "BFO", "BSE_FO": "BFO",
+    "CDS": "CDS", "CDE_FO": "CDS",
+    "MCX": "MCX", "MCX_FO": "MCX",
+    "NCX": "NCX", "NCDEX": "NCX",
+}
+SUPPORTED_EXCHANGES = frozenset(EXCHANGE_ALIASES.values())
 
 
 @dataclass(frozen=True)
@@ -71,7 +85,8 @@ def normalize_instrument_master(
         try:
             token = str(row.get("token", "")).strip()
             symbol = str(row.get("symbol", "")).strip().upper()
-            exchange = str(row.get("exch_seg", "")).strip().upper()
+            raw_exchange = str(row.get("exch_seg", "")).strip().upper()
+            exchange = EXCHANGE_ALIASES.get(raw_exchange, raw_exchange)
             if not token or not symbol or not exchange:
                 raise ValueError("missing token, symbol or exchange")
             if exchange not in exchanges:
@@ -92,7 +107,9 @@ def normalize_instrument_master(
                     expiry = datetime.strptime(expiry_raw.upper(), "%d%b%Y").date().isoformat()
                 except ValueError:
                     expiry = expiry_raw
-            tick_size = _optional_decimal(row.get("tick_size"))
+            tick_size_raw = _optional_decimal(row.get("tick_size"))
+            # Angel One expresses tick_size in paise.
+            tick_size = tick_size_raw / Decimal("100") if tick_size_raw is not None else None
             instrument = Instrument(
                 token=token,
                 symbol=symbol,
@@ -143,3 +160,41 @@ def normalize_historical_candles(
         candles.append(candle)
         previous_timestamp = timestamp
     return candles
+
+
+def parse_instrument_master(payload: bytes) -> InstrumentImportResult:
+    """Parse the public Angel One JSON master after enforcing a download-size limit."""
+    if not payload or len(payload) > MAX_INSTRUMENT_MASTER_BYTES:
+        raise ValueError("Instrument master is empty or exceeds the 80 MiB safety limit")
+    try:
+        rows = json.loads(payload)
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Instrument master is not valid UTF-8 JSON") from exc
+    if not isinstance(rows, list):
+        raise ValueError("Instrument master JSON root must be an array")
+    if not rows or not all(isinstance(row, dict) for row in rows):
+        raise ValueError("Instrument master must contain a non-empty array of objects")
+    return normalize_instrument_master(rows)
+
+
+def download_instrument_master(*, timeout_seconds: float = 45.0) -> InstrumentImportResult:
+    """Download the public daily scrip master; no broker login or secret is required."""
+    if timeout_seconds <= 0:
+        raise ValueError("timeout_seconds must be positive")
+    try:
+        with httpx.Client(timeout=timeout_seconds, follow_redirects=True) as client:
+            with client.stream("GET", INSTRUMENT_MASTER_URL) as response:
+                response.raise_for_status()
+                content_length = response.headers.get("content-length")
+                if content_length and int(content_length) > MAX_INSTRUMENT_MASTER_BYTES:
+                    raise ValueError("Instrument master exceeds the 80 MiB safety limit")
+                chunks: list[bytes] = []
+                total = 0
+                for chunk in response.iter_bytes():
+                    total += len(chunk)
+                    if total > MAX_INSTRUMENT_MASTER_BYTES:
+                        raise ValueError("Instrument master exceeds the 80 MiB safety limit")
+                    chunks.append(chunk)
+        return parse_instrument_master(b"".join(chunks))
+    except httpx.HTTPError as exc:
+        raise RuntimeError(f"Angel One instrument master download failed: {exc}") from exc
