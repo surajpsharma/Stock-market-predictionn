@@ -31,3 +31,16 @@ A dry run downloads and validates the public instrument master but does not writ
 - The importer only upserts the public instrument catalog.
 - No broker authentication or live order placement is performed.
 - The service-role key is server-side only and bypasses row-level security; keep it in GitHub Actions secrets or a trusted backend secret store.
+
+## Historical candle client
+
+The read-only historical client is implemented in `bharattrader.data.historical`. It calls Angel One's documented `getCandleData` endpoint and validates the returned OHLCV rows before they can be stored or used for ML.
+
+- Supported documented exchanges: NSE, NFO, BSE, BFO and MCX. CDS is not enabled in this adapter until the current endpoint documentation confirms its exchange code.
+- Supported intervals: 1, 3, 5, 10, 15 and 30 minutes; 1 hour; 1 day.
+- Request windows are capped by Angel One's published interval-specific maximum days.
+- The client uses conservative 1.8-second pacing to stay within the published 2 requests/second, 40/minute and 2,000/hour historical API limits.
+- It requires a valid, short-lived JWT session token and client identity headers supplied securely by the backend. It does not perform login or place orders.
+- Keep one long-lived client per API account; multiple independent workers need a shared rate limiter to avoid exceeding account-level quotas.
+
+No historical candles are imported until a valid Angel One session is configured. The app remains paper-only.
