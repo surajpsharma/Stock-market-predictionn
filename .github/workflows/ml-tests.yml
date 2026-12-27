@@ -1,0 +1,28 @@
+name: ML tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/bharattrader/ml/**"
+      - "src/bharattrader/options/**"
+      - "tests/test_ml_pipeline.py"
+      - "tests/test_option_risk.py"
+      - "requirements-ml.txt"
+      - ".github/workflows/ml-tests.yml"
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-ml:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install --upgrade pip
+      - run: pip install -e ".[dev]"
+      - run: pip install -r requirements-ml.txt
+      - run: ruff check src tests
+      - run: pytest -q
