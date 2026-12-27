@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any
 
 
 SUPPORTED_EXCHANGES = frozenset({"NSE", "BSE", "NFO", "BFO", "CDS", "MCX", "NCX"})
@@ -122,7 +123,7 @@ def normalize_historical_candles(
         if len(row) != 6:
             raise ValueError(f"Candle row {index} must contain exactly 6 values")
         try:
-            timestamp = datetime.fromisoformat(str(row[0]).replace("Z", "+00:00"))
+            timestamp = datetime.fromisoformat(str(row[0]))
             if timestamp.tzinfo is None or timestamp.utcoffset() is None:
                 raise ValueError("timestamp must include a timezone")
             prices = [Decimal(str(value)) for value in row[1:5]]
