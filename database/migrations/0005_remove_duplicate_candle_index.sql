@@ -1,0 +1,1 @@
+drop index if exists public.market_candles_instrument_interval_time_uidx;
