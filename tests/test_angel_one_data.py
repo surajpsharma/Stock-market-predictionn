@@ -1,9 +1,12 @@
 import pytest
 
+from datetime import datetime, timezone
+
 from bharattrader.data.angel_one import (
     normalize_historical_candles,
     normalize_instrument_master,
     parse_instrument_master,
+    instrument_to_supabase_row,
 )
 
 
@@ -79,3 +82,23 @@ def test_official_master_exchange_aliases_and_tick_size_units() -> None:
 def test_instrument_master_parser_rejects_invalid_payload(payload: bytes) -> None:
     with pytest.raises(ValueError):
         parse_instrument_master(payload)
+
+
+
+def test_option_contract_maps_to_existing_supabase_instrument_columns() -> None:
+    result = normalize_instrument_master([{
+        "token": "98765", "symbol": "NIFTY27JAN27000CE", "name": "NIFTY",
+        "exch_seg": "nse_fo", "instrumenttype": "OPTIDX", "expiry": "27JAN2027",
+        "strike": "2700000", "lotsize": "65", "tick_size": "5",
+    }])
+    row = instrument_to_supabase_row(
+        result.instruments[0], updated_at=datetime(2026, 12, 27, tzinfo=timezone.utc)
+    )
+    assert row["exchange"] == "NFO"
+    assert row["segment"] == "options"
+    assert row["strike_price"] == "27000"
+    assert row["option_type"] == "CE"
+    assert row["lot_size"] == 65
+    assert row["symbol_token"] == "98765"
+    assert row["tick_size"] == "0.05"
+    assert row["source"] == "angel_one"
