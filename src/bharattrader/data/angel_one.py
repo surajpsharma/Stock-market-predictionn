@@ -42,6 +42,9 @@ class Instrument:
     def to_dict(self) -> dict[str, Any]:
         row = asdict(self)
         row["tick_size"] = str(self.tick_size) if self.tick_size is not None else None
+        row["strike_price"] = (
+            str(self.strike_price) if self.strike_price is not None else None
+        )
         return row
 
 
