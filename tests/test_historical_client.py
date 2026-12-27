@@ -48,19 +48,24 @@ def test_historical_client_sends_documented_payload_and_validates_response() -> 
 
 
 def test_historical_client_rejects_unsupported_exchange_and_oversized_range() -> None:
-    with AngelOneHistoricalClient(session()) as api:
-        with pytest.raises(ValueError, match="not documented"):
-            api.fetch_candles(
-                exchange="CDS", symbol_token="1", interval="ONE_DAY",
-                from_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
-                to_date=datetime(2026, 1, 2, tzinfo=timezone.utc),
-            )
-        with pytest.raises(ValueError, match="limited"):
-            api.fetch_candles(
-                exchange="NSE", symbol_token="1", interval="ONE_MINUTE",
-                from_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
-                to_date=datetime(2026, 2, 5, tzinfo=timezone.utc),
-            )
+    with (
+        AngelOneHistoricalClient(session()) as api,
+        pytest.raises(ValueError, match="not documented"),
+    ):
+        api.fetch_candles(
+            exchange="CDS", symbol_token="1", interval="ONE_DAY",
+            from_date=datetime(2026, 1, 1, tzinfo=UTC),
+            to_date=datetime(2026, 1, 2, tzinfo=UTC),
+        )
+    with (
+        AngelOneHistoricalClient(session()) as api,
+        pytest.raises(ValueError, match="limited"),
+    ):
+        api.fetch_candles(
+            exchange="NSE", symbol_token="1", interval="ONE_MINUTE",
+            from_date=datetime(2026, 1, 1, tzinfo=UTC),
+            to_date=datetime(2026, 2, 5, tzinfo=UTC),
+        )
 
 
 def test_historical_client_rejects_naive_datetimes() -> None:
@@ -69,10 +74,10 @@ def test_historical_client_rejects_naive_datetimes() -> None:
         pytest.raises(ValueError, match="timezone-aware"),
     ):
         api.fetch_candles(
-                exchange="NSE", symbol_token="1", interval="ONE_DAY",
-                from_date=datetime(2026, 1, 1),
-                to_date=datetime(2026, 1, 2),
-            )
+            exchange="NSE", symbol_token="1", interval="ONE_DAY",
+            from_date=datetime(2026, 1, 1),
+            to_date=datetime(2026, 1, 2),
+        )
 
 
 def test_historical_client_enforces_conservative_request_pacing() -> None:
