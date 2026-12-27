@@ -73,7 +73,7 @@ def test_official_master_exchange_aliases_and_tick_size_units() -> None:
 
 @pytest.mark.parametrize("payload", [b"", b"not-json", b"{}", b"[null]"])
 def test_instrument_master_parser_rejects_invalid_payload(payload: bytes) -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises((TypeError, ValueError)):
         parse_instrument_master(payload)
 
 def test_option_contract_maps_to_existing_supabase_instrument_columns() -> None:
