@@ -53,10 +53,10 @@ class AngelOneHistoricalClient:
         session: AngelOneSession,
         *,
         http_client: httpx.Client | None = None,
-        minimum_request_interval_seconds: float = 1.0,
+        minimum_request_interval_seconds: float = 1.8,
     ) -> None:
-        if minimum_request_interval_seconds < 0.5:
-            raise ValueError("Request pacing must be at least 0.5 seconds")
+        if minimum_request_interval_seconds < 1.8:
+            raise ValueError("Request pacing must be at least 1.8 seconds to respect hourly quotas")
         self.session = session
         self._client = http_client or httpx.Client(timeout=30.0)
         self._owns_client = http_client is None
