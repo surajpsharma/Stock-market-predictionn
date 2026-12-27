@@ -1,0 +1,62 @@
+import pytest
+
+from bharattrader.data.angel_one import (
+    normalize_historical_candles,
+    normalize_instrument_master,
+)
+
+
+def test_instrument_master_normalizes_supported_contracts_and_counts_skips() -> None:
+    result = normalize_instrument_master([
+        {
+            "token": "99926000", "symbol": "NIFTY", "name": "NIFTY",
+            "exch_seg": "NSE", "instrumenttype": "AMXIDX", "lotsize": "1",
+            "tick_size": "0.05",
+        },
+        {
+            "token": "12345", "symbol": "NIFTY27JANFUT", "name": "NIFTY",
+            "exch_seg": "NFO", "instrumenttype": "FUTIDX", "expiry": "27JAN2027",
+            "strike": "0", "lotsize": "65", "tick_size": "0.05",
+        },
+        {"token": "", "symbol": "BROKEN", "exch_seg": "NSE"},
+        {"token": "1", "symbol": "OTHER", "exch_seg": "UNKNOWN"},
+    ])
+    assert len(result.instruments) == 2
+    assert result.instruments[1].expiry == "2027-01-27"
+    assert result.instruments[1].lot_size == 65
+    assert result.skipped_rows == 1
+    assert result.unsupported_exchange_rows == 1
+
+
+def test_instrument_master_deduplicates_exchange_token() -> None:
+    rows = [
+        {"token": "1", "symbol": "ABC", "exch_seg": "NSE"},
+        {"token": "1", "symbol": "XYZ", "exch_seg": "NSE"},
+    ]
+    result = normalize_instrument_master(rows)
+    assert len(result.instruments) == 1
+    assert result.skipped_rows == 1
+
+
+def test_historical_candles_validate_and_preserve_timezone() -> None:
+    candles = normalize_historical_candles([
+        ["2026-12-27T09:15:00+05:30", "100", "103", "99", "102", "1200"],
+        ["2026-12-27T09:16:00+05:30", "102", "104", "101", "103", "1400"],
+    ])
+    assert len(candles) == 2
+    assert candles[0].volume == 1200
+    assert candles[0].timestamp.utcoffset().total_seconds() == 19800
+
+
+@pytest.mark.parametrize("rows", [
+    [["2026-12-27T09:15:00", 100, 103, 99, 102, 100]],
+    [["2026-12-27T09:15:00+05:30", 100, 98, 99, 102, 100]],
+    [
+        ["2026-12-27T09:15:00+05:30", 100, 103, 99, 102, 100],
+        ["2026-12-27T09:15:00+05:30", 102, 104, 101, 103, 100],
+    ],
+    [["2026-12-27T09:15:00+05:30", 100, 103, 99, 102, -1]],
+])
+def test_historical_candles_reject_bad_rows(rows) -> None:
+    with pytest.raises(ValueError):
+        normalize_historical_candles(rows)
