@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -83,7 +83,7 @@ def test_option_contract_maps_to_existing_supabase_instrument_columns() -> None:
         "strike": "2700000", "lotsize": "65", "tick_size": "5",
     }])
     row = instrument_to_supabase_row(
-        result.instruments[0], updated_at=datetime(2026, 12, 27, tzinfo=timezone.utc)
+        result.instruments[0], updated_at=datetime(2026, 12, 27, tzinfo=UTC)
     )
     assert row["exchange"] == "NFO"
     assert row["segment"] == "options"
