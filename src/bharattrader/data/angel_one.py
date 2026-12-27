@@ -1,0 +1,144 @@
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any, Iterable, Mapping, Sequence
+
+
+SUPPORTED_EXCHANGES = frozenset({"NSE", "BSE", "NFO", "BFO", "CDS", "MCX", "NCX"})
+
+
+@dataclass(frozen=True)
+class Instrument:
+    token: str
+    symbol: str
+    name: str
+    exchange: str
+    instrument_type: str
+    expiry: str | None
+    strike_raw: str | None
+    lot_size: int
+    tick_size: Decimal | None
+    underlying: str | None
+
+    def to_dict(self) -> dict[str, Any]:
+        row = asdict(self)
+        row["tick_size"] = str(self.tick_size) if self.tick_size is not None else None
+        return row
+
+
+@dataclass(frozen=True)
+class InstrumentImportResult:
+    instruments: tuple[Instrument, ...]
+    skipped_rows: int
+    unsupported_exchange_rows: int
+
+
+@dataclass(frozen=True)
+class HistoricalCandle:
+    timestamp: datetime
+    open: Decimal
+    high: Decimal
+    low: Decimal
+    close: Decimal
+    volume: int
+
+
+def _optional_decimal(value: Any) -> Decimal | None:
+    if value in (None, ""):
+        return None
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return parsed if parsed.is_finite() and parsed > 0 else None
+
+
+def normalize_instrument_master(
+    rows: Iterable[Mapping[str, Any]],
+    *,
+    exchanges: frozenset[str] = SUPPORTED_EXCHANGES,
+) -> InstrumentImportResult:
+    """Normalize Angel One instrument-master rows; never guesses missing contract data."""
+    instruments: list[Instrument] = []
+    seen: set[tuple[str, str]] = set()
+    skipped = 0
+    unsupported = 0
+
+    for row in rows:
+        try:
+            token = str(row.get("token", "")).strip()
+            symbol = str(row.get("symbol", "")).strip().upper()
+            exchange = str(row.get("exch_seg", "")).strip().upper()
+            if not token or not symbol or not exchange:
+                raise ValueError("missing token, symbol or exchange")
+            if exchange not in exchanges:
+                unsupported += 1
+                continue
+            key = (exchange, token)
+            if key in seen:
+                raise ValueError("duplicate exchange/token")
+            lot_raw = row.get("lotsize", 1)
+            lot_size = int(lot_raw or 1)
+            if lot_size <= 0:
+                raise ValueError("invalid lot size")
+            expiry_raw = str(row.get("expiry", "")).strip()
+            expiry = None
+            if expiry_raw:
+                # Angel One commonly supplies DDMMMYYYY; preserve unparseable values for audit.
+                try:
+                    expiry = datetime.strptime(expiry_raw.upper(), "%d%b%Y").date().isoformat()
+                except ValueError:
+                    expiry = expiry_raw
+            tick_size = _optional_decimal(row.get("tick_size"))
+            instrument = Instrument(
+                token=token,
+                symbol=symbol,
+                name=str(row.get("name", "")).strip(),
+                exchange=exchange,
+                instrument_type=str(row.get("instrumenttype", "")).strip().upper(),
+                expiry=expiry,
+                strike_raw=str(row.get("strike")).strip() if row.get("strike") not in (None, "") else None,
+                lot_size=lot_size,
+                tick_size=tick_size,
+                underlying=str(row.get("name", "")).strip().upper() or None,
+            )
+            instruments.append(instrument)
+            seen.add(key)
+        except (TypeError, ValueError, OverflowError):
+            skipped += 1
+
+    return InstrumentImportResult(tuple(instruments), skipped, unsupported)
+
+
+def normalize_historical_candles(
+    rows: Iterable[Sequence[Any]],
+) -> list[HistoricalCandle]:
+    """Validate SmartAPI candle rows: [timestamp, open, high, low, close, volume]."""
+    candles: list[HistoricalCandle] = []
+    previous_timestamp: datetime | None = None
+    for index, row in enumerate(rows):
+        if len(row) != 6:
+            raise ValueError(f"Candle row {index} must contain exactly 6 values")
+        try:
+            timestamp = datetime.fromisoformat(str(row[0]).replace("Z", "+00:00"))
+            if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+                raise ValueError("timestamp must include a timezone")
+            prices = [Decimal(str(value)) for value in row[1:5]]
+            volume_decimal = Decimal(str(row[5]))
+            if any(not value.is_finite() or value <= 0 for value in prices):
+                raise ValueError("OHLC prices must be finite and positive")
+            if not volume_decimal.is_finite() or volume_decimal < 0 or volume_decimal != volume_decimal.to_integral_value():
+                raise ValueError("volume must be a non-negative integer")
+            open_price, high, low, close = prices
+            if high < max(open_price, close, low) or low > min(open_price, close, high):
+                raise ValueError("inconsistent OHLC range")
+            if previous_timestamp is not None and timestamp <= previous_timestamp:
+                raise ValueError("candle timestamps must be strictly increasing and unique")
+            candle = HistoricalCandle(timestamp, open_price, high, low, close, int(volume_decimal))
+        except (InvalidOperation, TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid candle row {index}: {exc}") from exc
+        candles.append(candle)
+        previous_timestamp = timestamp
+    return candles
