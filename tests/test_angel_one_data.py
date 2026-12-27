@@ -111,7 +111,7 @@ def test_sync_command_builds_rows_without_network_or_credentials() -> None:
         "tick_size": "5",
     }])
     rows = build_rows(
-        result.instruments, updated_at=datetime(2026, 12, 27, tzinfo=timezone.utc)
+        result.instruments, updated_at=datetime(2026, 12, 27, tzinfo=UTC)
     )
     assert rows[0]["symbol_token"] == "2885"
     assert rows[0]["segment"] == "equity"
