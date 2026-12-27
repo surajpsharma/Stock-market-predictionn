@@ -9,7 +9,6 @@ from bharattrader.data.historical import (
 )
 
 
-
 def session() -> AngelOneSession:
     return AngelOneSession(
         api_key="test-key",
@@ -18,7 +17,6 @@ def session() -> AngelOneSession:
         client_public_ip="198.51.100.10",
         mac_address="00:11:22:33:44:55",
     )
-
 
 
 def test_historical_client_sends_documented_payload_and_validates_response() -> None:
@@ -49,7 +47,6 @@ def test_historical_client_sends_documented_payload_and_validates_response() -> 
     client.close()
 
 
-
 def test_historical_client_rejects_unsupported_exchange_and_oversized_range() -> None:
     with AngelOneHistoricalClient(session()) as api:
         with pytest.raises(ValueError, match="not documented"):
@@ -66,7 +63,6 @@ def test_historical_client_rejects_unsupported_exchange_and_oversized_range() ->
             )
 
 
-
 def test_historical_client_rejects_naive_datetimes() -> None:
     with AngelOneHistoricalClient(session()) as api:
         with pytest.raises(ValueError, match="timezone-aware"):
@@ -75,3 +71,8 @@ def test_historical_client_rejects_naive_datetimes() -> None:
                 from_date=datetime(2026, 1, 1),
                 to_date=datetime(2026, 1, 2),
             )
+
+
+def test_historical_client_enforces_conservative_request_pacing() -> None:
+    with pytest.raises(ValueError, match="hourly quotas"):
+        AngelOneHistoricalClient(session(), minimum_request_interval_seconds=1.0)
