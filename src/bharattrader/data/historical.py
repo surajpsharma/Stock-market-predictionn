@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass
 from datetime import datetime
+import time
 from typing import Self
 from zoneinfo import ZoneInfo
 
