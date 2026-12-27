@@ -7,10 +7,7 @@ from typing import Any
 
 import httpx
 
-from bharattrader.data.angel_one import (
-    download_instrument_master,
-    instrument_to_supabase_row,
-)
+from bharattrader.data.angel_one import download_instrument_master, instrument_to_supabase_row
 
 
 BATCH_SIZE = 500
