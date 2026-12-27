@@ -1,32 +1,146 @@
+"use client";
+
+import { FormEvent, useEffect, useState } from "react";
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
+
+type View = "login" | "signup";
+type UserProfile = { email?: string };
+
+let supabase: SupabaseClient | null = null;
+function getSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new Error("Supabase is not configured. Please contact the administrator.");
+  if (!supabase) supabase = createClient(url, key);
+  return supabase;
+}
+
 const modules = [
-  ["Market overview", "NSE / BSE instruments and market regime", "Planned"],
-  ["Options research", "NIFTY, BANKNIFTY, FINNIFTY, SENSEX and stock options", "Paper only"],
-  ["ML intelligence", "Validated probabilities and model history", "Planned"],
-  ["Paper portfolio", "Simulated orders, positions, charges and P&L", "Paper only"],
+  ["01", "Market scanner", "NSE / BSE watchlists, indices and market breadth", "Data connection pending"],
+  ["02", "News intelligence", "Company news, disclosures and verified catalysts", "Coming next"],
+  ["03", "Options research", "Long CE / PE research with lot-aware risk sizing", "Paper only"],
+  ["04", "ML intelligence", "Walk-forward evaluated models and probability estimates", "No trained model yet"],
+  ["05", "Paper portfolio", "Simulated orders, positions, charges and P&L", "Paper only"],
+  ["06", "Backtesting lab", "Historical strategy tests with costs and drawdown", "Coming next"],
 ];
 
 export default function Home() {
+  const [view, setView] = useState<View>("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [configured, setConfigured] = useState(true);
+
+  useEffect(() => {
+    try {
+      const client = getSupabase();
+      client.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null));
+      const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
+        setUser(session?.user ?? null);
+      });
+      return () => listener.subscription.unsubscribe();
+    } catch (error) {
+      setConfigured(false);
+      setMessage(error instanceof Error ? error.message : "Authentication configuration error.");
+    }
+  }, []);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage("");
+    try {
+      const client = getSupabase();
+      if (view === "signup") {
+        const { data, error } = await client.auth.signUp({ email: email.trim(), password });
+        if (error) throw error;
+        if (data.session) {
+          setUser(data.user);
+          setMessage("Account created. You are signed in.");
+        } else {
+          setMessage("Account created. If email confirmation is enabled in Supabase, check your inbox.");
+        }
+      } else {
+        const { data, error } = await client.auth.signInWithPassword({ email: email.trim(), password });
+        if (error) throw error;
+        setUser(data.user);
+        setMessage("Signed in successfully.");
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not complete authentication.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signOut() {
+    setBusy(true);
+    try {
+      const { error } = await getSupabase().auth.signOut();
+      if (error) throw error;
+      setUser(null);
+      setMessage("You have signed out.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not sign out.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <main className="shell">
       <header className="topbar">
         <div className="brand"><span className="brand-mark">B</span><span>BharatTrader <b>AI</b></span></div>
-        <span className="mode">PAPER TRADING ONLY</span>
+        <span className="mode">PAPER TRADING ONLY · LIVE ORDERS DISABLED</span>
       </header>
-      <section className="hero">
-        <p className="eyebrow">INDIAN MARKET INTELLIGENCE</p>
-        <h1>Research with data.<br /><em>Trade in simulation.</em></h1>
-        <p className="intro">A research workspace for Indian equities, indices, derivatives and long CE/PE options — powered by market data, transparent risk checks and machine learning.</p>
-        <div className="hero-actions"><span className="primary">Foundation initialized</span><span className="secondary">Live orders disabled</span></div>
-      </section>
-      <section className="grid">
-        {modules.map(([title, description, status], index) => (
-          <article className="module" key={title}>
-            <div className="module-head"><span className="number">0{index + 1}</span><span className="status">{status}</span></div>
-            <h2>{title}</h2><p>{description}</p>
-          </article>
-        ))}
-      </section>
-      <footer><span>BHARATTRADER AI · FOUNDATION BUILD</span><span>Market data integration pending secure backend configuration</span></footer>
+
+      {!user ? (
+        <section className="auth-wrap">
+          <div className="auth-copy">
+            <p className="eyebrow">INDIAN MARKET INTELLIGENCE</p>
+            <h1>Research with data.<br /><em>Trade in simulation.</em></h1>
+            <p className="intro">A research workspace for Indian equities, indices, derivatives and long CE / PE options — with transparent risk checks and evidence-led machine learning.</p>
+            <div className="trust-list"><span>✓ No live order placement</span><span>✓ Paper-trading first</span><span>✓ Your account, your workspace</span></div>
+          </div>
+          <form className="auth-card" onSubmit={submit}>
+            <div className="auth-tabs">
+              <button type="button" className={view === "login" ? "tab active" : "tab"} onClick={() => { setView("login"); setMessage(""); }}>Log in</button>
+              <button type="button" className={view === "signup" ? "tab active" : "tab"} onClick={() => { setView("signup"); setMessage(""); }}>Create account</button>
+            </div>
+            <h2>{view === "login" ? "Welcome back" : "Create your account"}</h2>
+            <p className="form-hint">Use your email and a password of at least 8 characters.</p>
+            <label htmlFor="email">Email address</label>
+            <input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+            <label htmlFor="password">Password</label>
+            <input id="password" type="password" autoComplete={view === "login" ? "current-password" : "new-password"} minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
+            <button className="submit-btn" type="submit" disabled={busy || !configured}>{busy ? "Please wait…" : view === "login" ? "Log in securely" : "Create account"}</button>
+            {message && <p className="notice" role="status">{message}</p>}
+            {!configured && <p className="notice error">Authentication setup is incomplete. Check the deployment environment variables.</p>}
+            <p className="small-print">Never share your password or broker credentials. Market analysis is informational, not a promise of returns.</p>
+          </form>
+        </section>
+      ) : (
+        <section className="workspace">
+          <div className="workspace-head">
+            <div><p className="eyebrow">YOUR RESEARCH WORKSPACE</p><h1>Market intelligence<br /><em>built for discipline.</em></h1><p className="intro">Signed in as {user.email}. Choose a module to continue as features are connected and validated.</p></div>
+            <button className="signout-btn" onClick={signOut} disabled={busy}>{busy ? "Please wait…" : "Sign out"}</button>
+          </div>
+          <nav className="nav-strip" aria-label="Main navigation"><span className="nav-active">Overview</span><span>Markets</span><span>Options</span><span>ML lab</span><span>Paper portfolio</span><span>Risk</span></nav>
+          <div className="workspace-banner"><strong>Simulation mode is active</strong><span>No real orders are sent. ML signals remain disabled until real market data and out-of-sample validation are available.</span></div>
+          <div className="grid">
+            {modules.map(([number, title, description, status]) => (
+              <article className="module" key={number}>
+                <div className="module-head"><span className="number">{number}</span><span className="status">{status}</span></div>
+                <h2>{title}</h2><p>{description}</p>
+              </article>
+            ))}
+          </div>
+          {message && <p className="notice">{message}</p>}
+        </section>
+      )}
+      <footer><span>BHARATTRADER AI · RESEARCH & PAPER TRADING</span><span>Risk first · No live orders</span></footer>
     </main>
   );
 }
