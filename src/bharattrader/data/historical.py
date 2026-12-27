@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from datetime import datetime
-import time
 from typing import Self
 from zoneinfo import ZoneInfo
 
@@ -134,5 +134,5 @@ class AngelOneHistoricalClient:
             raise RuntimeError(f"Angel One historical API rejected the request: {message}")
         rows = body.get("data")
         if not isinstance(rows, list):
-            raise RuntimeError("Angel One historical API response did not contain candle rows")
+            raise TypeError("Angel One historical API response did not contain candle rows")
         return normalize_historical_candles(rows)
