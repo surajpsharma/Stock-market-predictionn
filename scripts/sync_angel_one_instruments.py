@@ -12,7 +12,9 @@ from bharattrader.data.angel_one import (
     instrument_to_supabase_row,
 )
 
+
 BATCH_SIZE = 500
+
 
 
 def build_rows(instruments: tuple[Any, ...], *, updated_at: datetime) -> list[dict[str, Any]]:
@@ -20,6 +22,7 @@ def build_rows(instruments: tuple[Any, ...], *, updated_at: datetime) -> list[di
         instrument_to_supabase_row(instrument, updated_at=updated_at)
         for instrument in instruments
     ]
+
 
 
 def upsert_instrument_rows(
@@ -56,6 +59,7 @@ def upsert_instrument_rows(
             response.raise_for_status()
             written += len(batch)
     return written
+
 
 
 def main() -> int:
