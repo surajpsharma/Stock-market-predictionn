@@ -3,6 +3,7 @@ import pytest
 from bharattrader.data.angel_one import (
     normalize_historical_candles,
     normalize_instrument_master,
+    parse_instrument_master,
 )
 
 
@@ -60,3 +61,21 @@ def test_historical_candles_validate_and_preserve_timezone() -> None:
 def test_historical_candles_reject_bad_rows(rows) -> None:
     with pytest.raises(ValueError):
         normalize_historical_candles(rows)
+
+
+
+def test_official_master_exchange_aliases_and_tick_size_units() -> None:
+    result = parse_instrument_master(
+        b'[{"token":"2885","symbol":"RELIANCE-EQ","name":"RELIANCE",'
+        b'"exch_seg":"nse_cm","instrumenttype":"","lotsize":"1",'
+        b'"tick_size":"5.000000"}]'
+    )
+    assert len(result.instruments) == 1
+    assert result.instruments[0].exchange == "NSE"
+    assert result.instruments[0].tick_size == 0.05
+
+
+@pytest.mark.parametrize("payload", [b"", b"not-json", b"{}", b"[null]"])
+def test_instrument_master_parser_rejects_invalid_payload(payload: bytes) -> None:
+    with pytest.raises(ValueError):
+        parse_instrument_master(payload)
