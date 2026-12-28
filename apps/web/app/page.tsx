@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import MarketWatch from "./market-watch";
 import InstrumentExplorer from "./instrument-explorer";
+import AngelOneMarketData from "./angel-one-market-data";
 
 type View = "login" | "signup";
 type UserProfile = { email?: string };
@@ -175,6 +176,7 @@ export default function Home() {
           </section>
           <InstrumentExplorer />
           <MarketWatch />
+          <AngelOneMarketData />
           <div className="grid">
             {modules.map(([number, title, description, status]) => (
               <article className="module" key={number}>
