@@ -184,3 +184,32 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+
+export async function DELETE(request: NextRequest) {
+  const authorization = request.headers.get("authorization") ?? "";
+  const accessToken = authorization.startsWith("Bearer ")
+    ? authorization.slice(7).trim()
+    : "";
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!accessToken || !supabaseUrl || !supabaseAnonKey) {
+    return NextResponse.json({ error: "Sign-in required." }, { status: 401 });
+  }
+  const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await supabase.auth.getUser(accessToken);
+  if (error || !data.user) {
+    return NextResponse.json({ error: "Your sign-in session is invalid." }, { status: 401 });
+  }
+  const response = NextResponse.json({ connected: false });
+  response.cookies.set("angel_one_session", "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    path: "/api/angel-one",
+    maxAge: 0,
+  });
+  return response;
+}
