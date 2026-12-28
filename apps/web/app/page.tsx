@@ -105,8 +105,17 @@ export default function Home() {
   async function signOut() {
     setBusy(true);
     try {
-      const { error } = await getSupabase().auth.signOut();
+      const client = getSupabase();
+      const { data: sessionData } = await client.auth.getSession();
+      if (sessionData.session?.access_token) {
+        await fetch("/api/angel-one/connect", {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
+        }).catch(() => undefined);
+      }
+      const { error } = await client.auth.signOut();
       if (error) throw error;
+      setAngelProfile(null);
       setUser(null);
       setMessage("You have signed out.");
     } catch (error) {
