@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 const BASE_URL = "https://apiconnect.angelone.in/rest/secure/angelbroking";
 const QUOTE_URL = `${BASE_URL}/market/v1/quote/`;
 const CANDLE_URL = `${BASE_URL}/historical/v1/getCandleData`;
-const EXCHANGES = new Set(["NSE", "NFO", "BSE", "BFO", "MCX"]);
+const QUOTE_EXCHANGES = new Set(["NSE", "NFO", "BSE", "BFO", "CDS", "MCX", "NCX"]);\nconst HISTORICAL_EXCHANGES = new Set(["NSE", "NFO", "BSE", "BFO", "MCX"]);
 const INTERVAL_MAX_DAYS: Record<string, number> = {
   ONE_MINUTE: 30,
   THREE_MINUTE: 60,
@@ -113,7 +113,7 @@ export async function POST(request: NextRequest) {
       let total = 0;
       for (const [exchange, values] of Object.entries(source as Record<string, unknown>)) {
         const key = exchange.toUpperCase();
-        if (!EXCHANGES.has(key) || !Array.isArray(values) || values.length === 0) return jsonError("Use supported exchanges and non-empty token arrays.", 400);
+        if (!QUOTE_EXCHANGES.has(key) || !Array.isArray(values) || values.length === 0) return jsonError("Use supported exchanges and non-empty token arrays.", 400);
         const tokens = values.filter((value): value is string => typeof value === "string" && /^\d{1,12}$/.test(value));
         if (tokens.length !== values.length) return jsonError("Every symbol token must be a numeric string.", 400);
         exchangeTokens[key] = [...new Set(tokens)];
@@ -142,7 +142,7 @@ export async function POST(request: NextRequest) {
       const interval = typeof input.interval === "string" ? input.interval.toUpperCase() : "";
       const fromDate = parseIstDate(input.fromDate);
       const toDate = parseIstDate(input.toDate);
-      if (!EXCHANGES.has(exchange)) return jsonError("Unsupported historical exchange.", 400);
+      if (!HISTORICAL_EXCHANGES.has(exchange)) return jsonError("Historical candles are not supported for this exchange.", 400);
       if (!/^\d{1,12}$/.test(token)) return jsonError("A valid numeric symbol token is required.", 400);
       if (!(interval in INTERVAL_MAX_DAYS)) return jsonError("Unsupported candle interval.", 400);
       if (!fromDate || !toDate || toDate <= fromDate) return jsonError("Dates must use YYYY-MM-DD HH:mm (IST), with the end after the start.", 400);
