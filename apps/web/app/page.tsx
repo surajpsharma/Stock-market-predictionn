@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import MarketWatch from "./market-watch";
+import InstrumentExplorer from "./instrument-explorer";
 
 type View = "login" | "signup";
 type UserProfile = { email?: string };
@@ -130,6 +131,7 @@ export default function Home() {
           </div>
           <nav className="nav-strip" aria-label="Main navigation"><span className="nav-active">Overview</span><span>Markets</span><span>Options</span><span>ML lab</span><span>Paper portfolio</span><span>Risk</span></nav>
           <div className="workspace-banner"><strong>Simulation mode is active</strong><span>No real orders are sent. ML signals remain disabled until market data quality and out-of-sample validation are verified.</span></div>
+          <InstrumentExplorer />
           <MarketWatch />
           <div className="grid">
             {modules.map(([number, title, description, status]) => (
