@@ -10,7 +10,6 @@ import httpx
 
 from bharattrader.data.angel_one import HistoricalCandle, normalize_historical_candles
 
-
 HISTORICAL_CANDLE_URL = (
     "https://apiconnect.angelone.in/rest/secure/angelbroking/"
     "historical/v1/getCandleData"
