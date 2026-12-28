@@ -62,7 +62,7 @@ export default function AngelOneMarketData() {
     <section className="module angel-data-panel" aria-label="Angel One market data">
       <div className="module-head"><span className="number">ANGEL ONE · READ ONLY</span><span className="status">No order access</span></div>
       <h2>Angel One market data test</h2>
-      <p>Check the broker's quote and historical candle APIs using the NIFTY 50 index token. This only reads data.</p>
+      <p>Check the broker&apos;s quote and historical candle APIs using the NIFTY 50 index token. This only reads data.</p>
       <div className="angel-data-actions">
         <button className="submit-btn" type="button" onClick={() => void requestData("quote")} disabled={Boolean(busy)}>
           {busy === "quote" ? "Fetching quote…" : "Test live quote"}
