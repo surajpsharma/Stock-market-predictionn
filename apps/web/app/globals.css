@@ -97,3 +97,9 @@ footer { margin-top: auto; padding-top: 55px; color: #65758b; font-size: 9px; le
 .instrument-table td:first-child { min-width:190px; }
 @media (max-width:760px) { .instrument-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } .instrument-query { grid-column:1/-1; } .instrument-search-btn { grid-column:1/-1; } }
 @media (max-width:520px) { .instrument-panel { padding:15px; } .instrument-heading h2 { font-size:20px; } .instrument-count { font-size:9px; padding:6px 8px; } .instrument-filters { grid-template-columns:1fr 1fr; gap:9px; } .instrument-filters label { font-size:10px; } }
+
+.angel-data-panel { margin: 22px 0 26px; }
+.angel-data-actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
+.angel-data-actions .submit-btn { width:auto; margin:0; }
+.angel-data-actions .refresh-btn { min-height:42px; }
+.angel-data-result { max-height:360px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; background:#07111f; border:1px solid var(--line); border-radius:8px; padding:14px; color:#c9d6e5; font-size:11px; line-height:1.6; }
