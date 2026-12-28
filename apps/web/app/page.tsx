@@ -34,6 +34,9 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [configured, setConfigured] = useState(true);
+  const [angelBusy, setAngelBusy] = useState(false);
+  const [angelMessage, setAngelMessage] = useState("");
+  const [angelProfile, setAngelProfile] = useState<Record<string, unknown> | null>(null);
 
   useEffect(() => {
     try {
@@ -77,11 +80,42 @@ export default function Home() {
     }
   }
 
+  async function connectAngelOne() {
+    setAngelBusy(true);
+    setAngelMessage("");
+    try {
+      const { data, error } = await getSupabase().auth.getSession();
+      if (error || !data.session?.access_token) throw new Error("Please sign in again before connecting Angel One.");
+      const response = await fetch("/api/angel-one/connect", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${data.session.access_token}` },
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Angel One connection failed.");
+      setAngelProfile(result.profile ?? {});
+      setAngelMessage(result.message || "Angel One connected.");
+    } catch (error) {
+      setAngelMessage(error instanceof Error ? error.message : "Angel One connection failed.");
+      setAngelProfile(null);
+    } finally {
+      setAngelBusy(false);
+    }
+  }
+
   async function signOut() {
     setBusy(true);
     try {
-      const { error } = await getSupabase().auth.signOut();
+      const client = getSupabase();
+      const { data: sessionData } = await client.auth.getSession();
+      if (sessionData.session?.access_token) {
+        await fetch("/api/angel-one/connect", {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
+        }).catch(() => undefined);
+      }
+      const { error } = await client.auth.signOut();
       if (error) throw error;
+      setAngelProfile(null);
       setUser(null);
       setMessage("You have signed out.");
     } catch (error) {
@@ -131,6 +165,14 @@ export default function Home() {
           </div>
           <nav className="nav-strip" aria-label="Main navigation"><span className="nav-active">Overview</span><span>Markets</span><span>Options</span><span>ML lab</span><span>Paper portfolio</span><span>Risk</span></nav>
           <div className="workspace-banner"><strong>Simulation mode is active</strong><span>No real orders are sent. ML signals remain disabled until market data quality and out-of-sample validation are verified.</span></div>
+          <section className="module" aria-label="Angel One connection">
+            <div className="module-head"><span className="number">BROKER</span><span className="status">{angelProfile ? "Authenticated · Read only" : "Not connected"}</span></div>
+            <h2>Angel One connection</h2>
+            <p>Verify your broker account securely. API key, PIN and TOTP remain on the server; no orders are placed.</p>
+            <button className="submit-btn" type="button" onClick={connectAngelOne} disabled={angelBusy}>{angelBusy ? "Verifying account…" : angelProfile ? "Verify again" : "Connect Angel One"}</button>
+            {angelMessage && <p className="notice" role="status">{angelMessage}</p>}
+            {angelProfile && <p className="small-print">{typeof angelProfile.name === "string" ? `Account: ${angelProfile.name}` : "Broker profile verified."}</p>}
+          </section>
           <InstrumentExplorer />
           <MarketWatch />
           <div className="grid">
