@@ -20,12 +20,14 @@ export async function GET(request: NextRequest) {
   const expiry = (params.get("expiry") ?? "").trim();
   const limitValue = Number(params.get("limit") ?? 25);
 
-  if (rawQuery && (rawQuery.length < 2 || rawQuery.length > 40 || !/^[A-Z0-9 .&_-]+$/.test(rawQuery))) {
+  if (rawQuery.length < 2 || rawQuery.length > 40 || !/^[A-Z0-9 .&_-]+$/.test(rawQuery)) {
     return jsonError("Search must be 2–40 characters and contain only letters, numbers, spaces, dots, & or hyphens.", 400);
   }
   if (exchange && !EXCHANGES.has(exchange)) return jsonError("Unsupported exchange filter.", 400);
   if (segment && !SEGMENTS.has(segment)) return jsonError("Unsupported segment filter.", 400);
   if (optionType && !["CE", "PE"].includes(optionType)) return jsonError("Option type must be CE or PE.", 400);
+  if (optionType && segment !== "options") return jsonError("Option side can only be used with the options segment.", 400);
+  if (expiry && segment !== "options") return jsonError("Expiry can only be used with the options segment.", 400);
   if (expiry && !/^\d{4}-\d{2}-\d{2}$/.test(expiry)) return jsonError("Expiry must use YYYY-MM-DD.", 400);
   if (!Number.isInteger(limitValue) || limitValue < 1 || limitValue > 50) return jsonError("Limit must be between 1 and 50.", 400);
 
