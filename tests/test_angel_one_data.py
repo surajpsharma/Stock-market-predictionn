@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
 
@@ -74,7 +75,7 @@ def test_official_master_exchange_aliases_and_tick_size_units() -> None:
     )
     assert len(result.instruments) == 1
     assert result.instruments[0].exchange == "NSE"
-    assert result.instruments[0].tick_size == 0.05
+    assert result.instruments[0].tick_size == Decimal("0.05")
 
 
 @pytest.mark.parametrize("payload", [b"", b"not-json", b"{}", b"[null]"])
