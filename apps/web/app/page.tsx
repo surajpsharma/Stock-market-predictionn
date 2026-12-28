@@ -33,7 +33,7 @@ export default function Home() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [configured, setConfigured] = useState(true);
+  const [configured, setConfigured] = useState(true);\n  const [angelBusy, setAngelBusy] = useState(false);\n  const [angelMessage, setAngelMessage] = useState("");\n  const [angelProfile, setAngelProfile] = useState<Record<string, unknown> | null>(null);
 
   useEffect(() => {
     try {
@@ -77,7 +77,7 @@ export default function Home() {
     }
   }
 
-  async function signOut() {
+  async function connectAngelOne() {\n    setAngelBusy(true);\n    setAngelMessage("");\n    try {\n      const { data, error } = await getSupabase().auth.getSession();\n      if (error || !data.session?.access_token) throw new Error("Please sign in again before connecting Angel One.");\n      const response = await fetch("/api/angel-one/connect", {\n        method: "POST",\n        headers: { Authorization: `Bearer ${data.session.access_token}` },\n      });\n      const result = await response.json();\n      if (!response.ok) throw new Error(result.error || "Angel One connection failed.");\n      setAngelProfile(result.profile ?? {});\n      setAngelMessage(result.message || "Angel One connected.");\n    } catch (error) {\n      setAngelMessage(error instanceof Error ? error.message : "Angel One connection failed.");\n      setAngelProfile(null);\n    } finally {\n      setAngelBusy(false);\n    }\n  }\n\n  async function signOut() {
     setBusy(true);
     try {
       const { error } = await getSupabase().auth.signOut();
@@ -131,7 +131,7 @@ export default function Home() {
           </div>
           <nav className="nav-strip" aria-label="Main navigation"><span className="nav-active">Overview</span><span>Markets</span><span>Options</span><span>ML lab</span><span>Paper portfolio</span><span>Risk</span></nav>
           <div className="workspace-banner"><strong>Simulation mode is active</strong><span>No real orders are sent. ML signals remain disabled until market data quality and out-of-sample validation are verified.</span></div>
-          <InstrumentExplorer />
+          <section className="module" aria-label="Angel One connection">\n            <div className="module-head"><span className="number">BROKER</span><span className="status">{angelProfile ? "Authenticated · Read only" : "Not connected"}</span></div>\n            <h2>Angel One connection</h2>\n            <p>Verify your broker account securely. API key, PIN and TOTP remain on the server; no orders are placed.</p>\n            <button className="submit-btn" type="button" onClick={connectAngelOne} disabled={angelBusy}>{angelBusy ? "Verifying account…" : angelProfile ? "Verify again" : "Connect Angel One"}</button>\n            {angelMessage && <p className="notice" role="status">{angelMessage}</p>}\n            {angelProfile && <p className="small-print">{typeof angelProfile.name === "string" ? `Account: ${angelProfile.name}` : "Broker profile verified."}</p>}\n          </section>\n          <InstrumentExplorer />
           <MarketWatch />
           <div className="grid">
             {modules.map(([number, title, description, status]) => (
