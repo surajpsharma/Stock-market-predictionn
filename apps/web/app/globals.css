@@ -81,3 +81,19 @@ footer { margin-top: auto; padding-top: 55px; color: #65758b; font-size: 9px; le
 .market-foot { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-top:12px; color:#8294aa; font-size:10px; }
 .market-disclaimer { color:#8294aa; font-size:10px; line-height:1.5; margin:10px 0 0; }
 @media (max-width:520px) { .market-panel { padding:15px; } .market-heading { align-items:flex-start; } .market-heading h2 { font-size:20px; } .refresh-btn { padding:9px 10px; font-size:11px; } }
+
+.instrument-panel { background:linear-gradient(145deg,#111d30,#0c1524); border:1px solid var(--line); border-radius:16px; padding:22px; margin:22px 0 26px; }
+.instrument-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; margin-bottom:18px; }
+.instrument-heading h2 { margin:5px 0; font-size:24px; }
+.instrument-count { flex-shrink:0; color:var(--mint); border:1px solid #28664f; background:#153128; border-radius:999px; padding:7px 10px; font-size:10px; font-weight:700; }
+.instrument-filters { display:grid; grid-template-columns:minmax(190px,2fr) repeat(2,minmax(125px,1fr)); gap:12px; align-items:end; margin-bottom:15px; }
+.instrument-filters label { display:flex; flex-direction:column; gap:7px; color:#c9d6e5; font-size:11px; }
+.instrument-filters input,.instrument-filters select { width:100%; min-width:0; border:1px solid var(--line); background:#081321; color:#f4f8ff; border-radius:8px; padding:11px 10px; outline:none; }
+.instrument-filters input:focus,.instrument-filters select:focus { border-color:var(--mint); }
+.instrument-search-btn { border:0; border-radius:8px; background:var(--mint); color:#071510; padding:12px 14px; font-weight:800; cursor:pointer; }
+.instrument-search-btn:disabled { opacity:.55; cursor:not-allowed; }
+.instrument-result-note { color:var(--muted); font-size:11px; margin:10px 0; }
+.instrument-table { min-width:900px; }
+.instrument-table td:first-child { min-width:190px; }
+@media (max-width:760px) { .instrument-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } .instrument-query { grid-column:1/-1; } .instrument-search-btn { grid-column:1/-1; } }
+@media (max-width:520px) { .instrument-panel { padding:15px; } .instrument-heading h2 { font-size:20px; } .instrument-count { font-size:9px; padding:6px 8px; } .instrument-filters { grid-template-columns:1fr 1fr; gap:9px; } .instrument-filters label { font-size:10px; } }
