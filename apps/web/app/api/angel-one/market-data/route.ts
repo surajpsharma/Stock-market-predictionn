@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 const BASE_URL = "https://apiconnect.angelone.in/rest/secure/angelbroking";
 const QUOTE_URL = `${BASE_URL}/market/v1/quote/`;
 const CANDLE_URL = `${BASE_URL}/historical/v1/getCandleData`;
-const QUOTE_EXCHANGES = new Set(["NSE", "NFO", "BSE", "BFO", "CDS", "MCX", "NCX"]);\nconst HISTORICAL_EXCHANGES = new Set(["NSE", "NFO", "BSE", "BFO", "MCX"]);
+const QUOTE_EXCHANGES = new Set(["NSE", "NFO", "BSE", "BFO", "CDS", "MCX", "NCX"]);
+const HISTORICAL_EXCHANGES = new Set(["NSE", "NFO", "BSE", "BFO", "MCX"]);
 const INTERVAL_MAX_DAYS: Record<string, number> = {
   ONE_MINUTE: 30,
   THREE_MINUTE: 60,
