@@ -9,7 +9,6 @@ from typing import Any
 
 import httpx
 
-
 INSTRUMENT_MASTER_URL = "https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json"
 MAX_INSTRUMENT_MASTER_BYTES = 80 * 1024 * 1024
 EXCHANGE_ALIASES = {
