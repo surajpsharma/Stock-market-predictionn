@@ -1,5 +1,7 @@
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
+from runpy import run_path
 
 import pytest
 
@@ -104,7 +106,8 @@ def test_option_contract_maps_to_existing_supabase_instrument_columns() -> None:
 
 
 def test_sync_command_builds_rows_without_network_or_credentials() -> None:
-    from scripts.sync_angel_one_instruments import build_rows
+    script = Path(__file__).resolve().parents[1] / "scripts" / "sync_angel_one_instruments.py"
+    build_rows = run_path(script)["build_rows"]
 
     result = normalize_instrument_master([{
         "token": "2885", "symbol": "RELIANCE-EQ", "name": "RELIANCE",
