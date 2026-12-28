@@ -19,7 +19,6 @@ type Instrument = {
 type SearchResponse = {
   status: "ok" | "error";
   instruments?: Instrument[];
-  expiries?: string[];
   count?: number;
   error?: string;
 };
@@ -51,7 +50,6 @@ export default function InstrumentExplorer() {
   const [segment, setSegment] = useState("");
   const [optionType, setOptionType] = useState("");
   const [expiry, setExpiry] = useState("");
-  const [expiries, setExpiries] = useState<string[]>([]);
   const [instruments, setInstruments] = useState<Instrument[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -75,30 +73,10 @@ export default function InstrumentExplorer() {
     if (expiry && segment === "options") params.set("expiry", expiry);
 
     try {
-      const [resultResponse, expiryResponse] = await Promise.all([
-        fetch(`/api/instruments?${params.toString()}`, { cache: "no-store" }),
-        segment === "options"
-          ? fetch(`/api/instruments?${new URLSearchParams({ q: cleanQuery, exchange, segment, mode: "expiries" }).toString()}`, { cache: "no-store" })
-          : Promise.resolve(null),
-      ]);
+      const resultResponse = await fetch(`/api/instruments?${params.toString()}`, { cache: "no-store" });
       const result = (await resultResponse.json()) as SearchResponse;
       if (!resultResponse.ok || result.status !== "ok") throw new Error(result.error || "Instrument search failed.");
       setInstruments(result.instruments ?? []);
-
-      if (expiryResponse) {
-        const expiryResult = (await expiryResponse.json()) as SearchResponse;
-        if (expiryResponse.ok && expiryResult.status === "ok") {
-          const available = expiryResult.expiries ?? [];
-          setExpiries(available);
-          if (expiry && !available.includes(expiry)) setExpiry("");
-        } else {
-          setExpiries([]);
-        }
-      } else {
-        setExpiries([]);
-        setExpiry("");
-        setOptionType("");
-      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not search the instrument catalogue.");
       setInstruments([]);
@@ -146,11 +124,8 @@ export default function InstrumentExplorer() {
               </select>
             </label>
             <label>
-              Expiry
-              <select value={expiry} onChange={(event) => setExpiry(event.target.value)}>
-                <option value="">All upcoming expiries</option>
-                {expiries.map((value) => <option key={value} value={value}>{displayDate(value)}</option>)}
-              </select>
+              Expiry date (optional)
+              <input type="date" value={expiry} onChange={(event) => setExpiry(event.target.value)} />
             </label>
           </>
         )}
