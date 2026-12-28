@@ -1,15 +1,14 @@
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from datetime import datetime
-import time
 from typing import Self
 from zoneinfo import ZoneInfo
 
 import httpx
 
 from bharattrader.data.angel_one import HistoricalCandle, normalize_historical_candles
-
 
 HISTORICAL_CANDLE_URL = (
     "https://apiconnect.angelone.in/rest/secure/angelbroking/"

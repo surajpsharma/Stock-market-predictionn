@@ -1,4 +1,7 @@
 from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+from runpy import run_path
 
 import pytest
 
@@ -74,7 +77,7 @@ def test_official_master_exchange_aliases_and_tick_size_units() -> None:
     )
     assert len(result.instruments) == 1
     assert result.instruments[0].exchange == "NSE"
-    assert result.instruments[0].tick_size == 0.05
+    assert result.instruments[0].tick_size == Decimal("0.05")
 
 
 @pytest.mark.parametrize("payload", [b"", b"not-json", b"{}", b"[null]"])
@@ -103,7 +106,8 @@ def test_option_contract_maps_to_existing_supabase_instrument_columns() -> None:
 
 
 def test_sync_command_builds_rows_without_network_or_credentials() -> None:
-    from scripts.sync_angel_one_instruments import build_rows
+    script = Path(__file__).resolve().parents[1] / "scripts" / "sync_angel_one_instruments.py"
+    build_rows = run_path(script)["build_rows"]
 
     result = normalize_instrument_master([{
         "token": "2885", "symbol": "RELIANCE-EQ", "name": "RELIANCE",

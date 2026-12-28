@@ -2,6 +2,8 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import MarketWatch from "./market-watch";
+import InstrumentExplorer from "./instrument-explorer";
 
 type View = "login" | "signup";
 type UserProfile = { email?: string };
@@ -16,7 +18,7 @@ function getSupabase() {
 }
 
 const modules = [
-  ["01", "Market scanner", "NSE / BSE watchlists, indices and market breadth", "Data connection pending"],
+  ["01", "Market scanner", "NSE / BSE watchlists, indices and market breadth", "Market feed added"],
   ["02", "News intelligence", "Company news, disclosures and verified catalysts", "Coming next"],
   ["03", "Options research", "Long CE / PE research with lot-aware risk sizing", "Paper only"],
   ["04", "ML intelligence", "Walk-forward evaluated models and probability estimates", "No trained model yet"],
@@ -124,11 +126,13 @@ export default function Home() {
       ) : (
         <section className="workspace">
           <div className="workspace-head">
-            <div><p className="eyebrow">YOUR RESEARCH WORKSPACE</p><h1>Market intelligence<br /><em>built for discipline.</em></h1><p className="intro">Signed in as {user.email}. Choose a module to continue as features are connected and validated.</p></div>
+            <div><p className="eyebrow">YOUR RESEARCH WORKSPACE</p><h1>Market intelligence<br /><em>built for discipline.</em></h1><p className="intro">Signed in as {user.email}. Your market watch is connected to a read-only public data source.</p></div>
             <button className="signout-btn" onClick={signOut} disabled={busy}>{busy ? "Please wait…" : "Sign out"}</button>
           </div>
           <nav className="nav-strip" aria-label="Main navigation"><span className="nav-active">Overview</span><span>Markets</span><span>Options</span><span>ML lab</span><span>Paper portfolio</span><span>Risk</span></nav>
-          <div className="workspace-banner"><strong>Simulation mode is active</strong><span>No real orders are sent. ML signals remain disabled until real market data and out-of-sample validation are available.</span></div>
+          <div className="workspace-banner"><strong>Simulation mode is active</strong><span>No real orders are sent. ML signals remain disabled until market data quality and out-of-sample validation are verified.</span></div>
+          <InstrumentExplorer />
+          <MarketWatch />
           <div className="grid">
             {modules.map(([number, title, description, status]) => (
               <article className="module" key={number}>

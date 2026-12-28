@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 import argparse
-from datetime import UTC, datetime
 import os
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 
 from bharattrader.data.angel_one import download_instrument_master, instrument_to_supabase_row
-
 
 BATCH_SIZE = 500
 
