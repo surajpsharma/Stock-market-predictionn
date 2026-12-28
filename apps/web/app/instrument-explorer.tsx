@@ -93,7 +93,7 @@ export default function InstrumentExplorer() {
           <h2>Instrument explorer</h2>
           <p className="market-subtitle">Search equities, futures, options and supported exchange contracts.</p>
         </div>
-        <span className="instrument-count">145K+ catalogued</span>
+        <span className="instrument-count">Master synced</span>
       </div>
 
       <form className="instrument-filters" onSubmit={search}>
