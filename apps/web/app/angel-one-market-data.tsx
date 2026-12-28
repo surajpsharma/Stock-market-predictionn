@@ -72,7 +72,7 @@ export default function AngelOneMarketData() {
         </button>
       </div>
       {message && <p className={result ? "notice" : "notice error"} role="status">{message}</p>}
-      {result && <pre className="angel-data-result">{JSON.stringify(result, null, 2)}</pre>}
+      {result !== null && <pre className="angel-data-result">{JSON.stringify(result, null, 2)}</pre>}
     </section>
   );
 }
