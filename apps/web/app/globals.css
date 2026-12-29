@@ -242,3 +242,10 @@ footer { margin-top: auto; padding-top: 55px; color: #65758b; font-size: 9px; le
   .simulation-banner { align-items:flex-start; }
   .dashboard-footer { line-height:1.6; }
 }
+
+@media(max-width:760px) {
+  .sidebar { overflow-x:auto; white-space:nowrap; }
+  .sidebar > .nav-group,.sidebar > .nav-group:not(:first-of-type) { display:inline-flex; vertical-align:middle; margin:0 7px 0 0; }
+  .sidebar > .nav-group .side-link { display:inline-flex; width:auto; margin:0 3px 0 0; padding:9px 10px; }
+  .sidebar > .nav-group .side-link .side-active-mark { position:static; margin-left:2px; }
+}
