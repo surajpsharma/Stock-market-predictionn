@@ -8,6 +8,7 @@ type FilingItem = { title: string; summary: string; url: string; publishedAt: st
 type FilingResult = { query: string; source: string; sourceUrl: string; fetchedAt: string; count: number; items: FilingItem[]; note: string; disclaimer: string };
 type FeedTab = "headlines" | "filings";
 type FilingCategory = "All categories" | "Financial results" | "Board meetings" | "Dividends & corporate actions" | "Shareholding & governance" | "Other disclosures";
+type FilingWindow = "All available" | "24 hours" | "7 days" | "30 days";
 
 const FILING_CATEGORIES: FilingCategory[] = [
   "All categories",
@@ -39,6 +40,7 @@ export default function ResearchNews() {
   const [symbol, setSymbol] = useState("RELIANCE-EQ");
   const [tab, setTab] = useState<FeedTab>("headlines");
   const [category, setCategory] = useState<FilingCategory>("All categories");
+  const [filingWindow, setFilingWindow] = useState<FilingWindow>("All available");
   const [result, setResult] = useState<NewsResult | null>(null);
   const [filings, setFilings] = useState<FilingResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,10 +50,15 @@ export default function ResearchNews() {
     ...item,
     category: classifyFiling(item),
   })), [filings]);
-  const visibleFilings = useMemo(
-    () => category === "All categories" ? categorizedFilings : categorizedFilings.filter((item) => item.category === category),
-    [categorizedFilings, category],
-  );
+  const visibleFilings = useMemo(() => {
+    const cutoff = filingWindow === "24 hours" ? 24 * 60 * 60 * 1000 : filingWindow === "7 days" ? 7 * 24 * 60 * 60 * 1000 : filingWindow === "30 days" ? 30 * 24 * 60 * 60 * 1000 : null;
+    return categorizedFilings.filter((item) => {
+      const categoryMatches = category === "All categories" || item.category === category;
+      const timestamp = item.publishedAt ? Date.parse(item.publishedAt) : Number.NaN;
+      const dateMatches = cutoff === null || (Number.isFinite(timestamp) && Date.now() - timestamp <= cutoff && Date.now() >= timestamp);
+      return categoryMatches && dateMatches;
+    });
+  }, [categorizedFilings, category, filingWindow]);
   const categoryCounts = useMemo(() => FILING_CATEGORIES.slice(1).map((name) => ({
     name,
     count: categorizedFilings.filter((item) => item.category === name).length,
@@ -67,7 +74,7 @@ export default function ResearchNews() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load research feed.");
       if (tab === "headlines") setResult(data as NewsResult);
-      else { setFilings(data as FilingResult); setCategory("All categories"); }
+      else { setFilings(data as FilingResult); setCategory("All categories"); setFilingWindow("All available"); }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Research feed unavailable.");
     } finally { setBusy(false); }
