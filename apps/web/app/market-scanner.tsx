@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
-import { detectIndianSetups, type StrategyCandle, type StrategySetup } from "./strategy-engine";
+import { buildPaperTradePlan, detectIndianSetups, type StrategyCandle, type StrategySetup } from "./strategy-engine";
 
 type StrategyRow = { symbol: string; setups: StrategySetup[]; note?: string };
 
@@ -288,7 +288,7 @@ export default function MarketScanner() {
     <section className="module scanner-panel" aria-label="Market scanner">
       <div className="module-head"><span className="number">SCANNER · READ ONLY</span><span className="status">Paper research</span></div>
       <h2>Market scanner</h2>
-      <p>Search Angel One contracts and scan up to 50 selected instruments using read-only quote snapshots. This scanner does not create buy or sell signals.</p>
+      <p>Search Angel One contracts and scan up to 50 selected instruments using read-only quote snapshots. Detected setups include educational paper plans only; no live orders are supported.</p>
       <section className="scanner-results" aria-label="NSE equity holiday calendar">
         <h3>NSE Equity Holiday Calendar · 2026–27</h3>
         <p className="notice">Exchange-published full-day NSE equity holidays. This calendar is visible even before you run a quote scan.</p>
@@ -332,10 +332,20 @@ export default function MarketScanner() {
           <h3>Strategy scan · NSE equities · 5-minute candles</h3>
           <p className="notice">Signals are deterministic pattern detections from completed Angel One candles, not recommendations. Historical setups are not displayed as current signals.</p>
           <div className="market-table-wrap"><table className="market-table">
-            <thead><tr><th>Stock</th><th>Detected setup</th><th>Status</th><th>Trigger close</th><th>Invalidation</th><th>Observed at</th></tr></thead>
+            <thead><tr><th>Stock</th><th>Detected setup</th><th>Status</th><th>Entry reference</th><th>Stop-loss</th><th>2R target</th><th>Risk/reward</th><th>Observed at</th><th>Plan note</th></tr></thead>
             <tbody>{strategyRows.flatMap((row) => row.setups.length
-              ? row.setups.map((setup) => <tr key={row.symbol + setup.strategy}><td><strong>{row.symbol}</strong></td><td>{setup.strategy.replaceAll("_", " ")}</td><td><span className={"scanner-freshness " + (setup.status === "confirmed" ? "fresh" : "unknown")}>{setup.status}</span></td><td className="price">{money.format(setup.triggerPrice)}</td><td className="price">{money.format(setup.invalidationPrice)}</td><td className="data-time">{setup.observedAt}</td></tr>)
-              : [<tr key={row.symbol + "-none"}><td><strong>{row.symbol}</strong></td><td colSpan={5}>{row.note ?? "No supported setup detected on the latest completed candle."}</td></tr>]
+              ? row.setups.map((setup) => {
+                const plan = buildPaperTradePlan(setup);
+                return <tr key={row.symbol + setup.strategy}>
+                  <td><strong>{row.symbol}</strong></td><td>{setup.strategy.replaceAll("_", " ")}</td>
+                  <td><span className={"scanner-freshness " + (setup.status === "confirmed" ? "fresh" : "unknown")}>{setup.status}</span></td>
+                  <td className="price">{money.format(plan.entryPrice)}</td><td className="price">{money.format(plan.stopLoss)}</td>
+                  <td className="price">{plan.status === "valid" ? money.format(plan.targetPrice) : "—"}</td>
+                  <td>{plan.status === "valid" ? "1:" + pct.format(plan.riskReward) : "Invalid"}</td>
+                  <td className="data-time">{setup.observedAt}</td><td>{plan.reason}</td>
+                </tr>;
+              })
+              : [<tr key={row.symbol + "-none"}><td><strong>{row.symbol}</strong></td><td colSpan={8}>{row.note ?? "No supported setup detected on the latest completed candle."}</td></tr>]
             )}</tbody>
           </table></div>
         </section>
