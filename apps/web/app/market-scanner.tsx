@@ -21,6 +21,38 @@ function client() {
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
 const pct = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 
+// NSE Capital Market (equity) trading holidays published for 2026 and 2027.
+// Keep this calendar segment-specific; derivatives, currency, commodity and BSE
+// calendars can differ and must not be inferred from this list.
+const NSE_EQUITY_HOLIDAYS: Record<string, string> = {
+  "2026-01-15": "Municipal Corporation Election (Maharashtra)",
+  "2026-01-26": "Republic Day",
+  "2026-03-03": "Holi",
+  "2026-03-26": "Shri Ram Navami",
+  "2026-03-31": "Shri Mahavir Jayanti",
+  "2026-04-03": "Good Friday",
+  "2026-04-14": "Dr. Baba Saheb Ambedkar Jayanti",
+  "2026-05-01": "Maharashtra Day",
+  "2026-05-28": "Bakri Id",
+  "2026-06-26": "Muharram",
+  "2026-09-14": "Ganesh Chaturthi",
+  "2026-10-02": "Mahatma Gandhi Jayanti",
+  "2026-10-20": "Dussehra",
+  "2026-11-10": "Diwali-Balipratipada",
+  "2026-11-24": "Prakash Gurpurb Sri Guru Nanak Dev",
+  "2026-12-25": "Christmas",
+  "2027-01-26": "Republic Day",
+  "2027-03-10": "Id-Ul-Fitr (Ramadan Eid)",
+  "2027-03-22": "Holi",
+  "2027-03-26": "Good Friday",
+  "2027-04-14": "Dr. Baba Saheb Ambedkar Jayanti",
+  "2027-04-15": "Shri Ram Navami",
+  "2027-04-19": "Shri Mahavir Jayanti",
+  "2027-05-17": "Bakri Id",
+  "2027-06-16": "Muharram",
+  "2027-10-29": "Diwali Laxmi Pujan (Muhurat session timing not verified)",
+};
+
 type Freshness = { label: string; detail: string; tone: "fresh" | "stale" | "closed" | "unknown" };
 
 function parseFeedTime(value?: string): number | null {
@@ -33,11 +65,23 @@ function parseFeedTime(value?: string): number | null {
   return Date.UTC(Number(match[3]), month, Number(match[1]), Number(match[4]) - 5, Number(match[5]) - 30, Number(match[6]));
 }
 
-function quoteFreshness(value?: string, now = Date.now()): Freshness {
+function quoteFreshness(value?: string, now = Date.now(), exchange?: string, segment?: string): Freshness {
   const timestamp = parseFeedTime(value);
   if (timestamp === null) return { label: "Timestamp unavailable", detail: "Cannot verify quote freshness.", tone: "unknown" };
   const ageMs = now - timestamp;
+  const indiaDateParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(now);
+  const datePart = (type: string) => indiaDateParts.find((item) => item.type === type)?.value ?? "";
+  const indiaDate = datePart("year") + "-" + datePart("month") + "-" + datePart("day");
   if (ageMs < -120_000) return { label: "Timestamp in future", detail: "Check the broker feed clock before using this quote.", tone: "unknown" };
+  if (exchange === "NSE" && segment?.toLowerCase() === "equity" && NSE_EQUITY_HOLIDAYS[indiaDate]) {
+    return {
+      label: "NSE trading holiday",
+      detail: NSE_EQUITY_HOLIDAYS[indiaDate] + ". Regular equity session is closed; any special session is not verified.",
+      tone: "closed",
+    };
+  }
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
   const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
   const minuteOfDay = Number(part("hour")) * 60 + Number(part("minute"));
@@ -118,7 +162,7 @@ export default function MarketScanner() {
     .sort((a, b) => (changePercent(b.quote) ?? Number.NEGATIVE_INFINITY) - (changePercent(a.quote) ?? Number.NEGATIVE_INFINITY));
   // Rank movers only when the exchange feed timestamp is recent and the regular session is open.
   // This prevents stale after-hours snapshots from being presented as current market movers.
-  const freshRows = rows.filter(({ quote }) => quoteFreshness(quote.exchFeedTime, clock).tone === "fresh");
+  const freshRows = rows.filter(({ quote, instrument }) => quoteFreshness(quote.exchFeedTime, clock, instrument?.exchange, instrument?.segment).tone === "fresh");
   const gainers = freshRows.filter(({ quote }) => (changePercent(quote) ?? 0) > 0).slice(0, 5);
   const losers = freshRows.filter(({ quote }) => (changePercent(quote) ?? 0) < 0).slice(-5).reverse();
 
@@ -145,9 +189,9 @@ export default function MarketScanner() {
       )}
       {quotes.length > 0 && (
         <div className="scanner-results"><h3>Quote scan results · highest change first</h3>
-          <p className="notice">Freshness is estimated from the exchange feed timestamp and India regular-session hours (09:15–15:30, Monday–Friday). Exchange holidays are not checked.</p>
+          <p className="notice">Freshness uses the exchange feed timestamp and India session hours (09:15–15:30, Monday–Friday). Published 2026–27 NSE equity holidays are checked; BSE, derivatives, currency, commodity calendars and special-session timings are not verified.</p>
           <div className="market-table-wrap"><table className="market-table"><thead><tr><th>Instrument</th><th>LTP</th><th>Change</th><th>Change %</th><th>Feed timestamp</th><th>Freshness</th></tr></thead><tbody>
-          {rows.map(({ quote, instrument }) => { const change = quote.netChange ?? (quote.close !== undefined ? quote.ltp - quote.close : null); const changePercent = quote.percentChange ?? (quote.close ? (quote.ltp - quote.close) / quote.close * 100 : null); const freshness = quoteFreshness(quote.exchFeedTime, clock); return <tr key={quote.symbolToken}><td><strong>{instrument?.symbol ?? quote.tradingSymbol}</strong><span className="symbol">{instrument?.exchange ?? ""} · {instrument?.segment ?? ""}</span></td><td className="price">{money.format(quote.ltp)}</td><td className={change !== null && change >= 0 ? "positive" : "negative"}>{change === null ? "—" : (change >= 0 ? "+" : "") + pct.format(change)}</td><td className={changePercent !== null && changePercent >= 0 ? "positive" : "negative"}>{changePercent === null ? "—" : (changePercent >= 0 ? "+" : "") + pct.format(changePercent) + "%"}</td><td className="data-time">{quote.exchFeedTime ?? "Unavailable"}</td><td><span className={"scanner-freshness " + freshness.tone}>{freshness.label}</span><span className="symbol">{freshness.detail}</span></td></tr>; })}
+          {rows.map(({ quote, instrument }) => { const change = quote.netChange ?? (quote.close !== undefined ? quote.ltp - quote.close : null); const changePercent = quote.percentChange ?? (quote.close ? (quote.ltp - quote.close) / quote.close * 100 : null); const freshness = quoteFreshness(quote.exchFeedTime, clock, instrument?.exchange, instrument?.segment); return <tr key={quote.symbolToken}><td><strong>{instrument?.symbol ?? quote.tradingSymbol}</strong><span className="symbol">{instrument?.exchange ?? ""} · {instrument?.segment ?? ""}</span></td><td className="price">{money.format(quote.ltp)}</td><td className={change !== null && change >= 0 ? "positive" : "negative"}>{change === null ? "—" : (change >= 0 ? "+" : "") + pct.format(change)}</td><td className={changePercent !== null && changePercent >= 0 ? "positive" : "negative"}>{changePercent === null ? "—" : (changePercent >= 0 ? "+" : "") + pct.format(changePercent) + "%"}</td><td className="data-time">{quote.exchFeedTime ?? "Unavailable"}</td><td><span className={"scanner-freshness " + freshness.tone}>{freshness.label}</span><span className="symbol">{freshness.detail}</span></td></tr>; })}
         </tbody></table></div></div>
       )}
       {quotes.length > 0 && (
