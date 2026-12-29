@@ -353,7 +353,7 @@ footer { margin-top: auto; padding-top: 55px; color: #65758b; font-size: 9px; le
 .filing-category-card { display:flex; flex-direction:column; gap:7px; min-height:78px; padding:12px; border:1px solid var(--line); border-radius:10px; background:#0b1626; }
 .filing-category-card strong { color:var(--mint); font-size:22px; font-variant-numeric:tabular-nums; }
 .filing-category-card span { color:var(--muted); font-size:10px; line-height:1.4; }
-.filing-filter { grid-template-columns:minmax(220px,1fr); }
+.filing-filter { grid-template-columns:repeat(2,minmax(180px,1fr)); }
 .filing-filter select { width:100%; min-width:0; border:1px solid var(--line); background:#081321; color:#f4f8ff; border-radius:8px; padding:11px 10px; }
 @media (max-width:900px) { .filing-category-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media (max-width:520px) { .filing-category-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; } .filing-category-card { padding:10px; } }
