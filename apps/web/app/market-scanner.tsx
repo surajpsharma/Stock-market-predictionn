@@ -50,7 +50,13 @@ const NSE_EQUITY_HOLIDAYS: Record<string, string> = {
   "2027-04-19": "Shri Mahavir Jayanti",
   "2027-05-17": "Bakri Id",
   "2027-06-16": "Muharram",
-  "2027-10-29": "Diwali Laxmi Pujan (Muhurat session timing not verified)",
+};
+
+// Muhurat trading dates are not ordinary full-day holidays. Until the exchange
+// publishes the special-session timings, do not classify their quotes as fresh.
+const NSE_EQUITY_SPECIAL_SESSIONS: Record<string, string> = {
+  "2026-11-08": "Diwali Laxmi Pujan (Muhurat Trading)",
+  "2027-10-29": "Diwali Laxmi Pujan (Muhurat Trading)",
 };
 
 type Freshness = { label: string; detail: string; tone: "fresh" | "stale" | "closed" | "unknown" };
@@ -75,10 +81,17 @@ function quoteFreshness(value?: string, now = Date.now(), exchange?: string, seg
   const datePart = (type: string) => indiaDateParts.find((item) => item.type === type)?.value ?? "";
   const indiaDate = datePart("year") + "-" + datePart("month") + "-" + datePart("day");
   if (ageMs < -120_000) return { label: "Timestamp in future", detail: "Check the broker feed clock before using this quote.", tone: "unknown" };
+  if (exchange === "NSE" && segment?.toLowerCase() === "equity" && NSE_EQUITY_SPECIAL_SESSIONS[indiaDate]) {
+    return {
+      label: "Special session timing unverified",
+      detail: NSE_EQUITY_SPECIAL_SESSIONS[indiaDate] + ". Do not treat as a normal session; verify official Muhurat timings.",
+      tone: "unknown",
+    };
+  }
   if (exchange === "NSE" && segment?.toLowerCase() === "equity" && NSE_EQUITY_HOLIDAYS[indiaDate]) {
     return {
       label: "NSE trading holiday",
-      detail: NSE_EQUITY_HOLIDAYS[indiaDate] + ". Regular equity session is closed; any special session is not verified.",
+      detail: NSE_EQUITY_HOLIDAYS[indiaDate] + ". Regular equity session is closed.",
       tone: "closed",
     };
   }
