@@ -20,7 +20,7 @@ type PaperTrade = {
   lastQuoteAt?: string;
 };
 
-type Instrument = { exchange: string; symbol: string; segment: string; symbol_token: string };
+type Instrument = { exchange: string; symbol: string; segment: string; symbol_token: string | number };
 
 let authClient: ReturnType<typeof createClient> | null = null;
 function getAuthClient() {
@@ -114,7 +114,7 @@ export default function PaperPortfolio() {
       if (!instrument) throw new Error("Exact NSE equity contract not found. Try its exchange symbol, e.g. RELIANCE-EQ.");
       const trade: PaperTrade = {
         id: `paper-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        symbol: instrument.symbol, symbolToken: instrument.symbol_token, exchange: instrument.exchange,
+        symbol: instrument.symbol, symbolToken: String(instrument.symbol_token), exchange: instrument.exchange,
         quantity: qty, entryPrice: buy, stopLoss: sl, targetPrice: tp,
         markPrice: buy, status: "open", openedAt: new Date().toISOString(),
       };
@@ -169,12 +169,13 @@ export default function PaperPortfolio() {
         if (quoteExchange && token && Number.isFinite(ltp) && ltp > 0) quoteMap.set(`${quoteExchange}:${token}`, ltp);
       }
       const fetchedAt = typeof result.fetchedAt === "string" ? result.fetchedAt : new Date().toISOString();
-      let updated = 0;
+      const updated = openTrades.filter((trade) =>
+        quoteMap.has(`${trade.exchange?.toUpperCase()}:${trade.symbolToken}`)
+      ).length;
       setTrades((current) => current.map((trade) => {
         if (trade.status !== "open" || !trade.symbolToken || !trade.exchange) return trade;
         const ltp = quoteMap.get(`${trade.exchange.toUpperCase()}:${trade.symbolToken}`);
         if (ltp === undefined) return trade;
-        updated += 1;
         return { ...trade, markPrice: ltp, lastQuoteAt: fetchedAt };
       }));
       setMessage(updated
@@ -242,7 +243,7 @@ export default function PaperPortfolio() {
       {trades.length === 0 ? <p className="notice">No paper trades yet. Add a virtual position above to start the journal.</p> : (
         <div className="market-table-wrap">
           <table className="market-table">
-            <thead><tr><th>Symbol</th><th>Qty</th><th>Entry</th><th>Stop</th><th>Target</th><th>Manual mark / Exit</th><th>P&amp;L</th><th>Status / Action</th></tr></thead>
+            <thead><tr><th>Symbol</th><th>Qty</th><th>Entry</th><th>Stop</th><th>Target</th><th>LTP / Manual mark / Exit</th><th>P&amp;L</th><th>Status / Action</th></tr></thead>
             <tbody>{trades.map((trade) => {
               const current = trade.status === "open" ? trade.markPrice : (trade.exitPrice ?? trade.entryPrice);
               const pnl = (current - trade.entryPrice) * trade.quantity;
