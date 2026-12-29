@@ -298,3 +298,46 @@ footer { margin-top: auto; padding-top: 55px; color: #65758b; font-size: 9px; le
   .price-chart svg { min-height:220px; }
   .candle-details { gap:10px 14px; }
 }
+
+
+/* Paper portfolio simulator */
+.scanner-movers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 18px 0 26px;
+}
+.scanner-mover {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--border, rgba(148, 163, 184, .2));
+  border-radius: 12px;
+  background: var(--panel, rgba(15, 23, 42, .45));
+  min-width: 0;
+}
+.scanner-mover span { color: var(--muted, #94a3b8); font-size: 12px; }
+.scanner-mover strong { font-size: 17px; overflow-wrap: anywhere; }
+.primary-button, .secondary-button {
+  border: 1px solid var(--border, rgba(148, 163, 184, .28));
+  border-radius: 9px;
+  padding: 10px 14px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  margin: 6px 6px 6px 0;
+}
+.primary-button { background: #2563eb; color: white; border-color: #2563eb; }
+.secondary-button { background: transparent; color: inherit; }
+.primary-button:disabled, .secondary-button:disabled { opacity: .5; cursor: not-allowed; }
+.market-table td input {
+  width: 112px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid var(--border, rgba(148, 163, 184, .3));
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+}
