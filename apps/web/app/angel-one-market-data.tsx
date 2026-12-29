@@ -92,7 +92,7 @@ export default function AngelOneMarketData() {
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Quote request failed.");
-      setQuote(payload.data?.fetchedAt ? payload.data : payload.data?.fetchedAt === null ? payload.data : payload.data?.fetchedAt);
+      setQuote(payload.data);
       setMessage("Latest available Angel One quote snapshot received.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not fetch quote.");
