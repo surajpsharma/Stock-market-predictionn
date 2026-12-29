@@ -84,9 +84,16 @@ async function pace(key: string, minimumMs: number) {
 }
 
 function parseIstDate(value: unknown): Date | null {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(value)) return null;
-  const parsed = new Date(`${value.replace(" ", "T")}:00+05:30`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed;
+  const match = typeof value === "string"
+    ? /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(value)
+    : null;
+  if (!match) return null;
+  const [year, month, day, hour, minute] = match.slice(1).map(Number);
+  const wallClock = new Date(Date.UTC(year, month - 1, day, hour, minute));
+  if (wallClock.getUTCFullYear() !== year || wallClock.getUTCMonth() !== month - 1 ||
+      wallClock.getUTCDate() !== day || wallClock.getUTCHours() !== hour ||
+      wallClock.getUTCMinutes() !== minute) return null;
+  return new Date(wallClock.getTime() - 330 * 60 * 1000);
 }
 
 export async function POST(request: NextRequest) {
@@ -166,7 +173,8 @@ export async function POST(request: NextRequest) {
       const rows = (payload as Record<string, unknown>).data;
       if (!Array.isArray(rows)) return jsonError("Angel One returned an invalid candle response.", 502);
       const candles = rows.map((row: unknown) => {
-        if (!Array.isArray(row) || row.length !== 6) return null;
+        if (!Array.isArray(row) || row.length !== 6 || typeof row[0] !== "string" ||
+            !Number.isFinite(Date.parse(row[0]))) return null;
         const values = row.slice(1).map(Number);
         if (values.some((value) => !Number.isFinite(value)) || values.slice(0, 4).some((value) => value <= 0) || values[4] < 0) return null;
         const [open, high, low, close, volume] = values;
@@ -174,6 +182,10 @@ export async function POST(request: NextRequest) {
         return { timestamp: row[0], open, high, low, close, volume };
       });
       if (candles.some((candle) => candle === null)) return jsonError("Angel One returned malformed candle data; response was rejected.", 502);
+      const validCandles = candles as Array<NonNullable<(typeof candles)[number]>>;
+      if (validCandles.some((candle, index) =>
+        index > 0 && Date.parse(validCandles[index - 1].timestamp) >= Date.parse(candle.timestamp)
+      )) return jsonError("Angel One returned duplicate or out-of-order candle timestamps; response was rejected.", 502);
       return NextResponse.json({
         status: "ok", source: "Angel One SmartAPI", exchange, symbolToken: token, interval,
         fetchedAt: new Date().toISOString(), count: candles.length, candles,

@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
+import { buildPaperTradePlan, detectIndianSetups, type StrategyCandle, type StrategySetup } from "./strategy-engine";
+import RiskBudgetManager from "./risk-budget-manager";
+
+type StrategyRow = { symbol: string; setups: StrategySetup[]; note?: string };
 
 type Instrument = {
   exchange: string; symbol: string; name: string | null; segment: string;
@@ -59,6 +63,18 @@ const NSE_EQUITY_SPECIAL_SESSIONS: Record<string, string> = {
   "2027-10-29": "Diwali Laxmi Pujan (Muhurat Trading)",
 };
 
+function candleTimer(now: number) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(now));
+  const part = (type: string) => Number(parts.find((item) => item.type === type)?.value ?? 0);
+  const hour = part("hour"), minute = part("minute"), second = part("second");
+  const sessionMinute = hour * 60 + minute;
+  const inSession = sessionMinute >= 555 && sessionMinute < 930;
+  const remaining = Math.max(0, 300 - ((minute % 5) * 60 + second));
+  return { inSession, remaining: `${String(Math.floor(remaining / 60)).padStart(2, "0")}:${String(remaining % 60).padStart(2, "0")}` };
+}
+
 type Freshness = { label: string; detail: string; tone: "fresh" | "stale" | "closed" | "unknown" };
 
 function parseFeedTime(value?: string): number | null {
@@ -112,12 +128,15 @@ export default function MarketScanner() {
   const [instruments, setInstruments] = useState<Instrument[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [strategyRows, setStrategyRows] = useState<StrategyRow[]>([]);
+  const [strategyBusy, setStrategyBusy] = useState(false);
+  const [strategyError, setStrategyError] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [clock, setClock] = useState(Date.now());
   useEffect(() => {
-    const timer = window.setInterval(() => setClock(Date.now()), 30_000);
+    const timer = window.setInterval(() => setClock(Date.now()), 1_000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -170,6 +189,94 @@ export default function MarketScanner() {
     } finally { setBusy(false); }
   }
 
+  async function scanStrategies() {
+    const candidates = instruments.filter((item) =>
+      selected.includes(item.symbol_token) && item.exchange === "NSE" && item.segment.toLowerCase() === "equity"
+    ).slice(0, 5);
+    if (!candidates.length) {
+      setStrategyError("Select at least one NSE equity instrument. Strategy scan is limited to 5 stocks per run.");
+      return;
+    }
+    const now = Date.now();
+    const indiaParts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23",
+    }).formatToParts(now);
+    const part = (type: string) => indiaParts.find((item) => item.type === type)?.value ?? "";
+    const indiaDate = part("year") + "-" + part("month") + "-" + part("day");
+    const minuteOfDay = Number(part("hour")) * 60 + Number(part("minute"));
+    if (!["Mon", "Tue", "Wed", "Thu", "Fri"].includes(part("weekday")) ||
+        minuteOfDay < 570 || minuteOfDay > 930 ||
+        NSE_EQUITY_HOLIDAYS[indiaDate] || NSE_EQUITY_SPECIAL_SESSIONS[indiaDate]) {
+      setStrategyError("Strategy scan is available only during a verified regular NSE equity session (09:30–15:30 IST).");
+      return;
+    }
+
+    const formatIST = (date: Date) => {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      }).formatToParts(date);
+      const value = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+      return value("year") + "-" + value("month") + "-" + value("day") + " " + value("hour") + ":" + value("minute");
+    };
+
+    setStrategyBusy(true);
+    setStrategyError("");
+    setStrategyRows([]);
+    try {
+      const { data, error: authError } = await client().auth.getSession();
+      const accessToken = data.session?.access_token;
+      if (authError || !accessToken) throw new Error("Please sign in again before scanning strategies.");
+      const fromDate = formatIST(new Date(now - 7 * 24 * 60 * 60 * 1000));
+      const toDate = formatIST(new Date(now));
+      const output: StrategyRow[] = [];
+      for (const instrument of candidates) {
+        const response = await fetch("/api/angel-one/market-data", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "candles", exchange: instrument.exchange, symbolToken: instrument.symbol_token,
+            interval: "FIVE_MINUTE", fromDate, toDate,
+          }),
+          cache: "no-store",
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          output.push({ symbol: instrument.symbol, setups: [], note: result.error || "Historical candle request failed." });
+          continue;
+        }
+        const candles = (result.candles ?? []) as StrategyCandle[];
+        const completed = candles.filter((candle) => {
+          const timestamp = Date.parse(candle.timestamp);
+          return Number.isFinite(timestamp) && timestamp + 5 * 60 * 1000 <= now;
+        });
+        const latest = completed[completed.length - 1];
+        if (!latest || Date.now() - Date.parse(latest.timestamp) > 10 * 60 * 1000) {
+          output.push({ symbol: instrument.symbol, setups: [], note: "Latest completed 5-minute candle is unavailable or stale." });
+          continue;
+        }
+        try {
+          output.push({ symbol: instrument.symbol, setups: detectIndianSetups(completed, indiaDate) });
+        } catch (reason) {
+          output.push({
+            symbol: instrument.symbol,
+            setups: [],
+            note: reason instanceof Error ? reason.message : "Candle validation failed.",
+          });
+        }
+      }
+      setStrategyRows(output);
+      if (output.every((row) => row.setups.length === 0)) {
+        setStrategyError("No eligible setups detected in the selected stocks. This is a valid scan result, not a failed connection.");
+      }
+    } catch (reason) {
+      setStrategyError(reason instanceof Error ? reason.message : "Strategy scan failed.");
+    } finally {
+      setStrategyBusy(false);
+    }
+  }
+
   const instrumentByToken = new Map(instruments.map((item) => [item.symbol_token, item]));
   const changePercent = (quote: Quote): number | null => quote.percentChange ?? (quote.close ? (quote.ltp - quote.close) / quote.close * 100 : null);
   const rows = quotes.map((quote) => ({ quote, instrument: instrumentByToken.get(quote.symbolToken) }))
@@ -194,7 +301,7 @@ export default function MarketScanner() {
     <section className="module scanner-panel" aria-label="Market scanner">
       <div className="module-head"><span className="number">SCANNER · READ ONLY</span><span className="status">Paper research</span></div>
       <h2>Market scanner</h2>
-      <p>Search Angel One contracts and scan up to 50 selected instruments using read-only quote snapshots. This scanner does not create buy or sell signals.</p>
+      <p>Search Angel One contracts and scan up to 50 selected instruments using read-only quote snapshots. Detected setups include educational paper plans only; no live orders are supported.</p>
       <section className="scanner-results" aria-label="NSE equity holiday calendar">
         <h3>NSE Equity Holiday Calendar · 2026–27</h3>
         <p className="notice">Exchange-published full-day NSE equity holidays. This calendar is visible even before you run a quote scan.</p>
@@ -219,7 +326,7 @@ export default function MarketScanner() {
       {info && <p className="notice" role="status">{info}</p>}
       {instruments.length > 0 && (
         <>
-          <div className="scanner-selection"><span>{selected.length} selected · maximum 50</span><button type="button" className="refresh-btn" onClick={() => setSelected(instruments.slice(0, 50).map((item) => item.symbol_token))}>Select first 50</button><button type="button" className="refresh-btn" onClick={() => setSelected([])}>Clear</button><button type="button" className="submit-btn" onClick={scan} disabled={busy || selected.length === 0}>{busy ? "Scanning…" : "Scan selected"}</button></div>
+          <div className="scanner-selection"><span>{selected.length} selected · maximum 50</span><button type="button" className="refresh-btn" onClick={() => setSelected(instruments.slice(0, 50).map((item) => item.symbol_token))}>Select first 50</button><button type="button" className="refresh-btn" onClick={() => setSelected([])}>Clear</button><button type="button" className="submit-btn" onClick={scan} disabled={busy || selected.length === 0}>{busy ? "Scanning…" : "Scan selected"}</button><button type="button" className="submit-btn" onClick={scanStrategies} disabled={busy || strategyBusy || selected.length === 0}>{strategyBusy ? "Analysing candles…" : "Scan strategies · max 5"}</button></div>
           <div className="market-table-wrap"><table className="market-table scanner-table"><thead><tr><th>Select</th><th>Contract</th><th>Exchange</th><th>Segment</th><th>Expiry</th><th>Strike</th><th>Lot</th><th>Token</th></tr></thead><tbody>
             {instruments.map((item) => <tr key={item.symbol_token}><td><input aria-label={`Select ${item.symbol}`} type="checkbox" checked={selected.includes(item.symbol_token)} onChange={() => toggle(item.symbol_token)} /></td><td><strong>{item.symbol}</strong><span className="symbol">{item.name}</span></td><td>{item.exchange}</td><td>{item.segment}</td><td>{item.expiry_date ?? "—"}</td><td>{item.strike_price ?? "—"} {item.option_type ?? ""}</td><td>{item.lot_size}</td><td>{item.symbol_token}</td></tr>)}
           </tbody></table></div>
@@ -232,6 +339,36 @@ export default function MarketScanner() {
           {rows.map(({ quote, instrument }) => { const change = quote.netChange ?? (quote.close !== undefined ? quote.ltp - quote.close : null); const changePercent = quote.percentChange ?? (quote.close ? (quote.ltp - quote.close) / quote.close * 100 : null); const freshness = quoteFreshness(quote.exchFeedTime, clock, instrument?.exchange, instrument?.segment); return <tr key={quote.symbolToken}><td><strong>{instrument?.symbol ?? quote.tradingSymbol}</strong><span className="symbol">{instrument?.exchange ?? ""} · {instrument?.segment ?? ""}</span></td><td className="price">{money.format(quote.ltp)}</td><td className={change !== null && change >= 0 ? "positive" : "negative"}>{change === null ? "—" : (change >= 0 ? "+" : "") + pct.format(change)}</td><td className={changePercent !== null && changePercent >= 0 ? "positive" : "negative"}>{changePercent === null ? "—" : (changePercent >= 0 ? "+" : "") + pct.format(changePercent) + "%"}</td><td className="data-time">{quote.exchFeedTime ?? "Unavailable"}</td><td><span className={"scanner-freshness " + freshness.tone}>{freshness.label}</span><span className="symbol">{freshness.detail}</span></td></tr>; })}
         </tbody></table></div></div>
       )}
+      {strategyError && <p className="notice" role="status">{strategyError}</p>}
+      {strategyRows.length > 0 && (
+        <section className="scanner-results" aria-label="Candle strategy scan">
+          <h3>Strategy scan · NSE equities · 5-minute candles</h3>
+          <div className="scanner-mover">
+            <span>5-minute candle close timer · IST</span>
+            <strong>{candleTimer(clock).inSession ? candleTimer(clock).remaining : "SESSION CLOSED"}</strong>
+            <small>{candleTimer(clock).inSession ? "Wait for the candle to close; the scanner uses completed candles only." : "Countdown is inactive outside the regular NSE equity session."}</small>
+          </div>
+          <p className="notice">Signals are deterministic pattern detections from completed Angel One candles, not recommendations. Historical setups are not displayed as current signals. The timer follows device time converted to IST; it does not confirm exchange feed freshness.</p>
+          <div className="market-table-wrap"><table className="market-table">
+            <thead><tr><th>Stock</th><th>Detected setup</th><th>Status</th><th>Entry reference</th><th>Stop-loss</th><th>2R target</th><th>Risk/reward</th><th>Observed at</th><th>Plan note</th></tr></thead>
+            <tbody>{strategyRows.flatMap((row) => row.setups.length
+              ? row.setups.map((setup) => {
+                const plan = buildPaperTradePlan(setup);
+                return <tr key={row.symbol + setup.strategy}>
+                  <td><strong>{row.symbol}</strong></td><td>{setup.strategy.replaceAll("_", " ")}</td>
+                  <td><span className={"scanner-freshness " + (setup.status === "confirmed" ? "fresh" : "unknown")}>{setup.status}</span></td>
+                  <td className="price">{money.format(plan.entryPrice)}</td><td className="price">{money.format(plan.stopLoss)}</td>
+                  <td className="price">{plan.status === "valid" ? money.format(plan.targetPrice) : "—"}</td>
+                  <td>{plan.status === "valid" ? "1:" + pct.format(plan.riskReward) : "Invalid"}</td>
+                  <td className="data-time">{setup.observedAt}</td><td>{plan.reason}</td>
+                </tr>;
+              })
+              : [<tr key={row.symbol + "-none"}><td><strong>{row.symbol}</strong></td><td colSpan={8}>{row.note ?? "No supported setup detected on the latest completed candle."}</td></tr>]
+            )}</tbody>
+          </table></div>
+        </section>
+      )}
+      {strategyRows.length > 0 && <RiskBudgetManager rows={strategyRows} />}
       {quotes.length > 0 && (
         <div className="scanner-movers-grid">
           <section className="scanner-results" aria-label="Top gainers">
