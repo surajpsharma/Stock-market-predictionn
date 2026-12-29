@@ -1,12 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 type NewsItem = { title: string; url: string; source: string; publishedAt: string | null };
 type NewsResult = { symbol: string; source: string; fetchedAt: string; count: number; items: NewsItem[]; disclaimer: string };
 type FilingItem = { title: string; summary: string; url: string; publishedAt: string | null };
 type FilingResult = { query: string; source: string; sourceUrl: string; fetchedAt: string; count: number; items: FilingItem[]; note: string; disclaimer: string };
 type FeedTab = "headlines" | "filings";
+type FilingCategory = "All categories" | "Financial results" | "Board meetings" | "Dividends & corporate actions" | "Shareholding & governance" | "Other disclosures";
+
+const FILING_CATEGORIES: FilingCategory[] = [
+  "All categories",
+  "Financial results",
+  "Board meetings",
+  "Dividends & corporate actions",
+  "Shareholding & governance",
+  "Other disclosures",
+];
+
+function classifyFiling(item: FilingItem): Exclude<FilingCategory, "All categories"> {
+  const text = (item.title + " " + item.summary).toLowerCase();
+  if (/financial result|quarterly result|audited result|unaudited result|annual result|earnings|financial statement/.test(text)) return "Financial results";
+  if (/board meeting|meeting of board|committee meeting|record date for board/.test(text)) return "Board meetings";
+  if (/dividend|bonus issue|stock split|rights issue|buy.?back|capital reduction|amalgamation|demerger|scheme of arrangement|record date|ex.?date/.test(text)) return "Dividends & corporate actions";
+  if (/shareholding pattern|promoter|insider|sast|pledge|encumbrance|corporate governance|related party|annual report|secretarial compliance/.test(text)) return "Shareholding & governance";
+  return "Other disclosures";
+}
 
 function dateLabel(value: string | null) {
   if (!value) return "Time unavailable";
@@ -19,10 +38,24 @@ function dateLabel(value: string | null) {
 export default function ResearchNews() {
   const [symbol, setSymbol] = useState("RELIANCE-EQ");
   const [tab, setTab] = useState<FeedTab>("headlines");
+  const [category, setCategory] = useState<FilingCategory>("All categories");
   const [result, setResult] = useState<NewsResult | null>(null);
   const [filings, setFilings] = useState<FilingResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const categorizedFilings = useMemo(() => (filings?.items ?? []).map((item) => ({
+    ...item,
+    category: classifyFiling(item),
+  })), [filings]);
+  const visibleFilings = useMemo(
+    () => category === "All categories" ? categorizedFilings : categorizedFilings.filter((item) => item.category === category),
+    [categorizedFilings, category],
+  );
+  const categoryCounts = useMemo(() => FILING_CATEGORIES.slice(1).map((name) => ({
+    name,
+    count: categorizedFilings.filter((item) => item.category === name).length,
+  })), [categorizedFilings]);
 
   async function search() {
     setBusy(true); setError("");
@@ -34,7 +67,7 @@ export default function ResearchNews() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load research feed.");
       if (tab === "headlines") setResult(data as NewsResult);
-      else setFilings(data as FilingResult);
+      else { setFilings(data as FilingResult); setCategory("All categories"); }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Research feed unavailable.");
     } finally { setBusy(false); }
@@ -66,14 +99,25 @@ export default function ResearchNews() {
       {filings && tab === "filings" && <>
         <div className="scanner-actions"><strong>{filings.count} NSE announcements matching {filings.query}</strong><span className="symbol">Fetched {dateLabel(filings.fetchedAt)}</span></div>
         <p className="symbol">Source: <a href={filings.sourceUrl} target="_blank" rel="noopener noreferrer">NSE India official RSS feed</a>. {filings.note}</p>
-        {filings.items.length ? <div className="news-list">
-          {filings.items.map((item) => <article className="news-item" key={item.url}>
-            <div className="scanner-actions"><span className="eyebrow">NSE OFFICIAL DISCLOSURE</span><span className="symbol">{dateLabel(item.publishedAt)}</span></div>
+        <div className="filing-category-grid" aria-label="Filing category counts">
+          {categoryCounts.map((item) => <div className="filing-category-card" key={item.name}><strong>{item.count}</strong><span>{item.name}</span></div>)}
+        </div>
+        <div className="scanner-filters filing-filter">
+          <label>Disclosure category
+            <select value={category} onChange={(event) => setCategory(event.target.value as FilingCategory)}>
+              {FILING_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="scanner-actions"><strong>{visibleFilings.length} displayed</strong><span className="symbol">Categories are assigned by transparent title/summary keyword rules.</span></div>
+        {visibleFilings.length ? <div className="news-list">
+          {visibleFilings.map((item) => <article className="news-item" key={item.url}>
+            <div className="scanner-actions"><span className="eyebrow">NSE OFFICIAL DISCLOSURE · {item.category.toUpperCase()}</span><span className="symbol">{dateLabel(item.publishedAt)}</span></div>
             <h3><a href={item.url} target="_blank" rel="noopener noreferrer">{item.title}</a></h3>
             {item.summary && <p className="symbol">{item.summary}</p>}
             <p><a href={item.url} target="_blank" rel="noopener noreferrer">Open original NSE filing ↗</a></p>
           </article>)}
-        </div> : <p className="notice">No matching filings found in the current NSE RSS feed. Try the full company name; symbol-only matching may not find every filing.</p>}
+        </div> : <p className="notice">No filings match this category in the current RSS results. Try another category or the full company name.</p>}
         <p className="symbol">{filings.disclaimer}</p>
       </>}
     </section>
