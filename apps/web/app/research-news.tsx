@@ -6,7 +6,19 @@ type NewsItem = { title: string; url: string; source: string; publishedAt: strin
 type NewsResult = { symbol: string; source: string; fetchedAt: string; count: number; items: NewsItem[]; disclaimer: string };
 type FilingItem = { title: string; summary: string; url: string; publishedAt: string | null };
 type FilingResult = { query: string; source: string; sourceUrl: string; fetchedAt: string; count: number; items: FilingItem[]; note: string; disclaimer: string };
-type FeedTab = "headlines" | "filings";
+type InsiderItem = FilingItem & { id: string; category: string };
+type InsiderResult = {
+  query: string;
+  source: string;
+  sourceUrl: string;
+  fetchedAt: string;
+  count: number;
+  items: InsiderItem[];
+  failedFeeds: { feed: string; error: string }[];
+  note: string;
+  disclaimer: string;
+};
+type FeedTab = "headlines" | "filings" | "insider";
 type FilingCategory = "All categories" | "Financial results" | "Board meetings" | "Dividends & corporate actions" | "Shareholding & governance" | "Other disclosures";
 type FilingWindow = "All available" | "24 hours" | "7 days" | "30 days";
 
@@ -43,6 +55,7 @@ export default function ResearchNews() {
   const [filingWindow, setFilingWindow] = useState<FilingWindow>("All available");
   const [result, setResult] = useState<NewsResult | null>(null);
   const [filings, setFilings] = useState<FilingResult | null>(null);
+  const [insider, setInsider] = useState<InsiderResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -92,14 +105,20 @@ export default function ResearchNews() {
   async function search() {
     setBusy(true); setError("");
     if (tab === "headlines") setResult(null);
-    else setFilings(null);
+    else if (tab === "filings") setFilings(null);
+    else setInsider(null);
     try {
-      const endpoint = tab === "headlines" ? "/api/research/news?symbol=" : "/api/research/announcements?query=";
+      const endpoint = tab === "headlines"
+        ? "/api/research/news?symbol="
+        : tab === "filings"
+          ? "/api/research/announcements?query="
+          : "/api/research/insider-trading?query=";
       const response = await fetch(endpoint + encodeURIComponent(symbol.trim()), { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load research feed.");
       if (tab === "headlines") setResult(data as NewsResult);
-      else { setFilings(data as FilingResult); setCategory("All categories"); setFilingWindow("All available"); }
+      else if (tab === "filings") { setFilings(data as FilingResult); setCategory("All categories"); setFilingWindow("All available"); }
+      else setInsider(data as InsiderResult);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Research feed unavailable.");
     } finally { setBusy(false); }
@@ -112,11 +131,12 @@ export default function ResearchNews() {
       <div className="scanner-actions" role="group" aria-label="Research source">
         <button className={tab === "headlines" ? "primary-button" : "secondary-button"} type="button" onClick={() => { setTab("headlines"); setError(""); }}>Market headlines</button>
         <button className={tab === "filings" ? "primary-button" : "secondary-button"} type="button" onClick={() => { setTab("filings"); setError(""); }}>NSE announcements</button>
+        <button className={tab === "insider" ? "primary-button" : "secondary-button"} type="button" onClick={() => { setTab("insider"); setError(""); }}>Insider & ownership</button>
       </div>
       <div className="scanner-filters">
         <label>Stock / company<input value={symbol} maxLength={30} onChange={(event) => setSymbol(event.target.value)} placeholder="e.g. RELIANCE-EQ or Reliance Industries" /></label>
       </div>
-      <button className="primary-button" type="button" onClick={search} disabled={busy || !symbol.trim()}>{busy ? "Fetching source…" : tab === "headlines" ? "Search headlines" : "Search NSE filings"}</button>
+      <button className="primary-button" type="button" onClick={search} disabled={busy || (tab === "headlines" && !symbol.trim())}>{busy ? "Fetching source…" : tab === "headlines" ? "Search headlines" : tab === "filings" ? "Search NSE filings" : "Search insider / ownership"}</button>
       {error && <p className="notice" role="alert">{error}</p>}
       {result && tab === "headlines" && <>
         <div className="scanner-actions"><strong>{result.count} headlines for {result.symbol}</strong><span className="symbol">Source: {result.source} · Fetched {dateLabel(result.fetchedAt)}</span></div>
@@ -157,6 +177,20 @@ export default function ResearchNews() {
           </article>)}
         </div> : <p className="notice">No filings match this category in the current RSS results. Try another category or the full company name.</p>}
         <p className="symbol">{filings.disclaimer}</p>
+      </>}
+      {insider && tab === "insider" && <>
+        <div className="scanner-actions"><strong>{insider.count} insider / ownership disclosures</strong><span className="symbol">Fetched {dateLabel(insider.fetchedAt)}</span></div>
+        <p className="symbol">Source: <a href={insider.sourceUrl} target="_blank" rel="noopener noreferrer">NSE India official RSS directory</a>. {insider.note}</p>
+        {insider.failedFeeds.length > 0 && <p className="notice">Some feeds did not respond: {insider.failedFeeds.map((feed) => feed.feed + " (" + feed.error + ")").join(" · ")}</p>}
+        {insider.items.length ? <div className="news-list">
+          {insider.items.map((item) => <article className="news-item" key={item.id}>
+            <div className="scanner-actions"><span className="eyebrow">NSE · {item.category.toUpperCase()}</span><span className="symbol">{dateLabel(item.publishedAt)}</span></div>
+            <h3><a href={item.url} target="_blank" rel="noopener noreferrer">{item.title}</a></h3>
+            {item.summary && <p className="symbol">{item.summary}</p>}
+            <p><a href={item.url} target="_blank" rel="noopener noreferrer">Open original NSE disclosure ↗</a></p>
+          </article>)}
+        </div> : <p className="notice">No matching insider / shareholding disclosures were returned. Try the full company name or clear the search field to review recent feed items.</p>}
+        <p className="symbol">{insider.disclaimer}</p>
       </>}
     </section>
   );
