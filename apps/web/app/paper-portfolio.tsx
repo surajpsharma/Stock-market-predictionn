@@ -21,6 +21,8 @@ type PaperTrade = {
 };
 
 type Instrument = { exchange: string; symbol: string; segment: string; symbol_token: string | number };
+type SavedPortfolio = { capital?: string; trades?: PaperTrade[] };
+type CloudTrade = Record<string, unknown>;
 
 let authClient: ReturnType<typeof createClient> | null = null;
 function getAuthClient() {
@@ -31,9 +33,69 @@ function getAuthClient() {
   return authClient;
 }
 
-const STORAGE_KEY = "bharattrader-paper-portfolio-v1";
+const LEGACY_STORAGE_KEY = "bharattrader-paper-portfolio-v1";
+const STORAGE_KEY = "bharattrader-paper-portfolio-v2";
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
 const number = (value: string) => value.trim() ? Number(value) : Number.NaN;
+
+function userStorageKey(userId: string) {
+  return `${STORAGE_KEY}:${userId}`;
+}
+
+function isValidTrade(value: unknown): value is PaperTrade {
+  if (!value || typeof value !== "object") return false;
+  const trade = value as Partial<PaperTrade>;
+  return typeof trade.id === "string" && trade.id.length > 0 &&
+    typeof trade.symbol === "string" && trade.symbol.length > 0 &&
+    Number.isInteger(trade.quantity) && (trade.quantity ?? 0) > 0 &&
+    [trade.entryPrice, trade.stopLoss, trade.targetPrice, trade.markPrice].every((price) => typeof price === "number" && Number.isFinite(price) && price > 0) &&
+    (trade.stopLoss ?? 0) < (trade.entryPrice ?? 0) &&
+    (trade.targetPrice ?? 0) > (trade.entryPrice ?? 0) &&
+    (trade.status === "open" || trade.status === "closed") &&
+    typeof trade.openedAt === "string" && Number.isFinite(Date.parse(trade.openedAt)) &&
+    (trade.status !== "closed" || (typeof trade.closedAt === "string" && Number.isFinite(Date.parse(trade.closedAt)) && typeof trade.exitPrice === "number" && Number.isFinite(trade.exitPrice) && trade.exitPrice > 0));
+}
+
+function fromCloudTrade(row: CloudTrade): PaperTrade {
+  return {
+    id: String(row.id),
+    symbol: String(row.symbol),
+    exchange: String(row.exchange ?? "NSE"),
+    symbolToken: row.symbol_token == null ? undefined : String(row.symbol_token),
+    quantity: Number(row.quantity),
+    entryPrice: Number(row.entry_price),
+    stopLoss: Number(row.stop_loss),
+    targetPrice: Number(row.target_price),
+    markPrice: Number(row.mark_price),
+    status: row.status === "closed" ? "closed" : "open",
+    openedAt: String(row.opened_at),
+    closedAt: row.closed_at == null ? undefined : String(row.closed_at),
+    exitPrice: row.exit_price == null ? undefined : Number(row.exit_price),
+    lastQuoteAt: row.last_quote_at == null ? undefined : String(row.last_quote_at),
+  };
+}
+
+function toCloudTrade(trade: PaperTrade, userId: string) {
+  return {
+    id: trade.id,
+    user_id: userId,
+    symbol: trade.symbol,
+    exchange: trade.exchange ?? "NSE",
+    segment: "equity",
+    symbol_token: trade.symbolToken ?? null,
+    quantity: trade.quantity,
+    entry_price: trade.entryPrice,
+    stop_loss: trade.stopLoss,
+    target_price: trade.targetPrice,
+    mark_price: trade.markPrice,
+    status: trade.status,
+    opened_at: trade.openedAt,
+    closed_at: trade.closedAt ?? null,
+    exit_price: trade.exitPrice ?? null,
+    last_quote_at: trade.lastQuoteAt ?? null,
+    updated_at: new Date().toISOString(),
+  };
+}
 
 export default function PaperPortfolio() {
   const [capital, setCapital] = useState("100000");
@@ -44,34 +106,126 @@ export default function PaperPortfolio() {
   const [target, setTarget] = useState("");
   const [trades, setTrades] = useState<PaperTrade[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [cloudReady, setCloudReady] = useState(false);
+  const [cloudStatus, setCloudStatus] = useState("Connecting to secure cloud storage…");
+  const [legacyAvailable, setLegacyAvailable] = useState(false);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [notificationStatus, setNotificationStatus] = useState("Browser alerts are optional and currently off.");
 
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw) as { capital?: string; trades?: PaperTrade[] };
-        if (typeof saved.capital === "string") setCapital(saved.capital);
-        if (Array.isArray(saved.trades)) setTrades(saved.trades);
+    let active = true;
+    async function loadCloudPortfolio() {
+      let signedInUserId: string | null = null;
+      try {
+        const client = getAuthClient();
+        const { data: authData, error: authError } = await client.auth.getUser();
+        if (authError || !authData.user) throw new Error("Please sign in to load your private paper portfolio.");
+        signedInUserId = authData.user.id;
+        const scopedKey = userStorageKey(signedInUserId);
+        const cachedRaw = window.localStorage.getItem(scopedKey);
+        const cached = cachedRaw ? JSON.parse(cachedRaw) as SavedPortfolio : null;
+        const legacyRaw = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+        const legacy = legacyRaw ? JSON.parse(legacyRaw) as SavedPortfolio : null;
+        if (!active) return;
+        setUserId(signedInUserId);
+        setLegacyAvailable(Boolean(legacy && Array.isArray(legacy.trades) && legacy.trades.some(isValidTrade)));
+
+        const [settingsResult, tradesResult] = await Promise.all([
+          client.from("paper_portfolio_settings").select("virtual_capital").eq("user_id", signedInUserId).maybeSingle(),
+          client.from("paper_portfolio_trades").select("*").eq("user_id", signedInUserId).order("opened_at", { ascending: false }),
+        ]);
+        if (settingsResult.error) throw settingsResult.error;
+        if (tradesResult.error) throw tradesResult.error;
+
+        const remoteTrades = (tradesResult.data ?? []).map((row) => fromCloudTrade(row as CloudTrade)).filter(isValidTrade);
+        const cachedTrades = Array.isArray(cached?.trades) ? cached.trades.filter(isValidTrade) : [];
+        const useCache = remoteTrades.length === 0 && cachedTrades.length > 0;
+        const nextTrades = useCache ? cachedTrades : remoteTrades;
+        const nextCapital = settingsResult.data
+          ? String(settingsResult.data.virtual_capital)
+          : (typeof cached?.capital === "string" ? cached.capital : "100000");
+        if (!active) return;
+        setTrades(nextTrades);
+        setCapital(nextCapital);
+        setCloudReady(true);
+        setCloudStatus(useCache
+          ? "Cloud connected · restoring this account’s local backup to Supabase…"
+          : "Cloud connected · portfolio is private to your signed-in account.");
+      } catch (reason) {
+        if (!active) return;
+        if (signedInUserId) {
+          try {
+            const cachedRaw = window.localStorage.getItem(userStorageKey(signedInUserId));
+            const cached = cachedRaw ? JSON.parse(cachedRaw) as SavedPortfolio : null;
+            if (cached) {
+              setTrades(Array.isArray(cached.trades) ? cached.trades.filter(isValidTrade) : []);
+              if (typeof cached.capital === "string") setCapital(cached.capital);
+            }
+          } catch {
+            // Keep the in-memory defaults if the local backup is unreadable.
+          }
+        }
+        setCloudReady(false);
+        setCloudStatus("Cloud sync unavailable · changes are kept in this browser until connection is restored.");
+        setMessage(reason instanceof Error ? reason.message : "Could not load the cloud portfolio.");
+      } finally {
+        if (active) setLoaded(true);
       }
-    } catch {
-      setMessage("Saved paper portfolio could not be read. Check browser storage.");
-    } finally {
-      setLoaded(true);
     }
+    try {
+      const legacyRaw = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+      const legacy = legacyRaw ? JSON.parse(legacyRaw) as SavedPortfolio : null;
+      setLegacyAvailable(Boolean(legacy && Array.isArray(legacy.trades) && legacy.trades.some(isValidTrade)));
+    } catch {
+      setMessage("Older browser history could not be read. Existing cloud records are unaffected.");
+    }
+    void loadCloudPortfolio();
+    return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || !userId) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ capital, trades }));
+      window.localStorage.setItem(userStorageKey(userId), JSON.stringify({ capital, trades }));
     } catch {
-      setMessage("Browser storage is unavailable; changes may not persist after refresh.");
+      setCloudStatus("Cloud sync is active, but this browser could not save its local backup.");
     }
-  }, [capital, trades, loaded]);
+  }, [capital, trades, loaded, userId]);
+
+  useEffect(() => {
+    if (!loaded || !cloudReady || !userId) return;
+    const timer = window.setTimeout(async () => {
+      setSyncing(true);
+      try {
+        const client = getAuthClient();
+        const { error: settingsError } = await client.from("paper_portfolio_settings").upsert({
+          user_id: userId,
+          virtual_capital: Number(capital),
+          updated_at: new Date().toISOString(),
+        }, { onConflict: "user_id" });
+        if (settingsError) throw settingsError;
+        if (trades.length) {
+          const { error: tradesError } = await client.from("paper_portfolio_trades").upsert(
+            trades.map((trade) => toCloudTrade(trade, userId)),
+            { onConflict: "id" },
+          );
+          if (tradesError) throw tradesError;
+        }
+        setCloudStatus("All changes saved to your private Supabase portfolio.");
+      } catch (reason) {
+        setCloudReady(false);
+        setCloudStatus("Cloud save failed · local backup retained. Refresh to retry safely.");
+        setMessage(reason instanceof Error ? reason.message : "Could not save the cloud portfolio.");
+      } finally {
+        setSyncing(false);
+      }
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [capital, trades, loaded, cloudReady, userId]);
 
   const summary = useMemo(() => {
     const virtualCapital = number(capital);
@@ -85,11 +239,45 @@ export default function PaperPortfolio() {
     return {
       validCapital: Number.isFinite(virtualCapital) && virtualCapital > 0,
       virtualCapital, openCount: open.length, closedCount: closed.length, invested,
-      // Realized P&L changes the cash balance after a paper position is closed.
       available: virtualCapital + realized - invested, unrealized, realized,
       equity: virtualCapital + realized + unrealized, stopAlerts, targetAlerts,
     };
   }, [capital, trades]);
+
+  async function importLegacyHistory() {
+    if (!userId || !cloudReady) return;
+    setSaving(true);
+    setMessage("");
+    try {
+      const raw = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (!raw) throw new Error("No older browser history was found.");
+      const legacy = JSON.parse(raw) as SavedPortfolio;
+      const oldTrades = Array.isArray(legacy.trades) ? legacy.trades.filter(isValidTrade) : [];
+      const imported = oldTrades.map((trade) => ({ ...trade, id: `legacy-${userId}-${trade.id}`.slice(0, 180) }));
+      const client = getAuthClient();
+      if (typeof legacy.capital === "string" && Number.isFinite(Number(legacy.capital)) && Number(legacy.capital) > 0) {
+        const { error } = await client.from("paper_portfolio_settings").upsert({
+          user_id: userId, virtual_capital: Number(legacy.capital), updated_at: new Date().toISOString(),
+        }, { onConflict: "user_id" });
+        if (error) throw error;
+      }
+      if (imported.length) {
+        const { error } = await client.from("paper_portfolio_trades").upsert(imported.map((trade) => toCloudTrade(trade, userId)), { onConflict: "id" });
+        if (error) throw error;
+      }
+      const { data, error: readError } = await client.from("paper_portfolio_trades").select("*").eq("user_id", userId).order("opened_at", { ascending: false });
+      if (readError) throw readError;
+      setTrades((data ?? []).map((row) => fromCloudTrade(row as CloudTrade)).filter(isValidTrade));
+      if (typeof legacy.capital === "string" && Number.isFinite(Number(legacy.capital)) && Number(legacy.capital) > 0) setCapital(legacy.capital);
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+      setLegacyAvailable(false);
+      setMessage(`Imported ${imported.length} older paper trade(s) into your private cloud portfolio.`);
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Could not import older browser history.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function addTrade() {
     setMessage("");
@@ -114,7 +302,7 @@ export default function PaperPortfolio() {
         ?? candidates.find((item) => item.exchange === "NSE" && item.segment === "equity" && item.symbol.toUpperCase() === `${ticker}-EQ`);
       if (!instrument) throw new Error("Exact NSE equity contract not found. Try its exchange symbol, e.g. RELIANCE-EQ.");
       const trade: PaperTrade = {
-        id: `paper-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        id: crypto.randomUUID(),
         symbol: instrument.symbol, symbolToken: String(instrument.symbol_token), exchange: instrument.exchange,
         quantity: qty, entryPrice: buy, stopLoss: sl, targetPrice: tp,
         markPrice: buy, status: "open", openedAt: new Date().toISOString(),
@@ -187,9 +375,7 @@ export default function PaperPortfolio() {
         if (quoteExchange && token && Number.isFinite(ltp) && ltp > 0) quoteMap.set(`${quoteExchange}:${token}`, ltp);
       }
       const fetchedAt = typeof result.fetchedAt === "string" ? result.fetchedAt : new Date().toISOString();
-      const matchedTrades = openTrades.filter((trade) =>
-        quoteMap.has(`${trade.exchange?.toUpperCase()}:${trade.symbolToken}`)
-      );
+      const matchedTrades = openTrades.filter((trade) => quoteMap.has(`${trade.exchange?.toUpperCase()}:${trade.symbolToken}`));
       const crossed = matchedTrades.flatMap((trade) => {
         const ltp = quoteMap.get(`${trade.exchange?.toUpperCase()}:${trade.symbolToken}`);
         if (ltp === undefined) return [];
@@ -201,8 +387,7 @@ export default function PaperPortfolio() {
       setTrades((current) => current.map((trade) => {
         if (trade.status !== "open" || !trade.symbolToken || !trade.exchange) return trade;
         const ltp = quoteMap.get(`${trade.exchange.toUpperCase()}:${trade.symbolToken}`);
-        if (ltp === undefined) return trade;
-        return { ...trade, markPrice: ltp, lastQuoteAt: fetchedAt };
+        return ltp === undefined ? trade : { ...trade, markPrice: ltp, lastQuoteAt: fetchedAt };
       }));
       if (crossed.length && typeof window !== "undefined" && "Notification" in window && window.Notification.permission === "granted") {
         crossed.forEach(({ trade, level, ltp }) => new window.Notification(`BharatTrader · ${level} level`, {
@@ -234,18 +419,29 @@ export default function PaperPortfolio() {
     setMessage("Paper position closed at its current paper mark price.");
   }
 
-  function clearHistory() {
-    if (!window.confirm("Delete all paper portfolio trades from this browser? This cannot be undone.")) return;
-    setTrades([]);
-    setMessage("Paper trade history cleared.");
+  async function clearHistory() {
+    if (!userId || !cloudReady || !window.confirm("Delete all cloud and browser paper portfolio trades for this account? This cannot be undone.")) return;
+    setSaving(true);
+    try {
+      const { error } = await getAuthClient().from("paper_portfolio_trades").delete().eq("user_id", userId);
+      if (error) throw error;
+      setTrades([]);
+      setMessage("All paper trades cleared from your cloud portfolio and this browser.");
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Could not clear cloud paper history.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
     <section className="scanner-results" aria-label="Paper portfolio simulator">
       <h2>Paper Portfolio Simulator</h2>
-      <p className="notice">Paper trading only. Use Refresh Angel One LTP for read-only quotes; manual marks remain available. No orders are sent. Trade history stays in this browser only.</p>
+      <p className="notice">Paper trading only. Your virtual capital and trade book sync to your signed-in Supabase account. Angel One is used only for read-only quotes. No real orders are sent.</p>
+      <p className="symbol" role="status">{cloudStatus}{syncing ? " · Saving…" : ""}</p>
+      {legacyAvailable && cloudReady && <div className="scanner-actions"><span className="symbol">Older paper history was found in this browser. Import it once into this signed-in account.</span><button className="secondary-button" type="button" onClick={importLegacyHistory} disabled={saving}>Import older browser history</button></div>}
       <div className="scanner-filters">
-        <label>Virtual starting capital (₹)<input type="number" min="1" step="1000" value={capital} onChange={(event) => setCapital(event.target.value)} /></label>
+        <label>Virtual starting capital (₹)<input type="number" min="1" step="1000" value={capital} onChange={(event) => setCapital(event.target.value)} disabled={!loaded} /></label>
       </div>
       <div className="scanner-movers-grid">
         <div className="scanner-mover"><span>Available virtual cash</span><strong>{summary.validCapital ? money.format(summary.available) : "Invalid capital"}</strong></div>
@@ -265,7 +461,7 @@ export default function PaperPortfolio() {
         <label>Stop-loss (₹)<input type="number" min="0.01" step="0.05" value={stop} onChange={(event) => setStop(event.target.value)} /></label>
         <label>Target (₹)<input type="number" min="0.01" step="0.05" value={target} onChange={(event) => setTarget(event.target.value)} /></label>
       </div>
-      <button className="primary-button" type="button" onClick={addTrade} disabled={saving}>{saving ? "Resolving NSE instrument…" : "Open paper position"}</button>
+      <button className="primary-button" type="button" onClick={addTrade} disabled={saving || !loaded || !cloudReady}>{saving ? "Saving…" : "Open paper position"}</button>
       {message && <p className="notice" role="status">{message}</p>}
       <h3>Exit monitor</h3>
       <p className="symbol">Refresh Angel One LTP to update open marks and trigger stop/target alerts. You can still edit a mark manually. Alerts never close a position automatically.</p>
@@ -296,8 +492,8 @@ export default function PaperPortfolio() {
           </table>
         </div>
       )}
-      <div className="scanner-actions"><button className="secondary-button" type="button" onClick={clearHistory} disabled={trades.length === 0}>Clear paper history</button></div>
-      <p className="symbol">P&amp;L excludes brokerage, taxes, slippage, dividends and corporate actions. Stop/target alerts require manual mark updates; positions do not auto-close. Refresh and browser data clearing may affect this local journal.</p>
+      <div className="scanner-actions"><button className="secondary-button" type="button" onClick={clearHistory} disabled={trades.length === 0 || saving || !cloudReady}>Clear cloud paper history</button></div>
+      <p className="symbol">P&amp;L excludes brokerage, taxes, slippage, dividends and corporate actions. Stop/target alerts require manual review; positions do not auto-close. Local browser cache is account-scoped; older unscoped history is imported only after you choose to import it.</p>
     </section>
   );
 }
