@@ -7,21 +7,22 @@ const FEED_URL = "https://nsearchives.nseindia.com/content/RSS/Online_announceme
 
 function decodeXml(value: string) {
   return value
-    .replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/<[^>]+>/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
-    .replace(/&#(\\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([\\da-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)))
-    .replace(/\\s+/g, " ")
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([\da-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/\s+/g, " ")
     .trim();
 }
 
 function readTag(item: string, name: string) {
-  const match = item.match(new RegExp(`<${name}(?:\\\\s[^>]*)?>([\\\\s\\\\S]*?)</${name}>`, "i"));
+  const expression = new RegExp("<" + name + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + name + ">", "i");
+  const match = item.match(expression);
   return match ? decodeXml(match[1]) : "";
 }
 
@@ -45,14 +46,17 @@ export async function GET(request: NextRequest) {
 
   try {
     const response = await fetch(FEED_URL, {
-      headers: { "User-Agent": "Mozilla/5.0 BharatTraderAI/1.0", Accept: "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8" },
+      headers: {
+        "User-Agent": "Mozilla/5.0 BharatTraderAI/1.0",
+        Accept: "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+      },
       signal: AbortSignal.timeout(8_000),
       cache: "no-store",
     });
-    if (!response.ok) throw new Error(`NSE RSS returned HTTP ${response.status}.`);
+    if (!response.ok) throw new Error("NSE RSS returned HTTP " + response.status + ".");
     const xml = await response.text();
-    const needle = query.replace(/-EQ$/, "").replace(/\\s+/g, " ").trim();
-    const items = [...xml.matchAll(/<item(?:\\s[^>]*)?>([\\s\\S]*?)<\\/item>/gi)]
+    const needle = query.replace(/-EQ$/, "").replace(/\s+/g, " ").trim();
+    const items = [...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)]
       .map((match) => {
         const item = match[1];
         const title = readTag(item, "title");
@@ -68,7 +72,7 @@ export async function GET(request: NextRequest) {
         };
       })
       .filter((item) => item.title && item.url)
-      .filter((item) => `${item.title} ${item.summary}`.toUpperCase().includes(needle))
+      .filter((item) => (item.title + " " + item.summary).toUpperCase().includes(needle))
       .sort((a, b) => Date.parse(b.publishedAt ?? "") - Date.parse(a.publishedAt ?? ""))
       .slice(0, 25);
 
