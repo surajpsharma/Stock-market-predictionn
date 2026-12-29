@@ -236,15 +236,22 @@ export default function MarketScanner() {
         const candles = (result.candles ?? []) as StrategyCandle[];
         const completed = candles.filter((candle) => {
           const timestamp = Date.parse(candle.timestamp);
-          return Number.isFinite(timestamp) && timestamp + 5 * 60 * 1000 <= Date.now();
+          return Number.isFinite(timestamp) && timestamp + 5 * 60 * 1000 <= now;
         });
-        completed.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
         const latest = completed[completed.length - 1];
         if (!latest || Date.now() - Date.parse(latest.timestamp) > 10 * 60 * 1000) {
           output.push({ symbol: instrument.symbol, setups: [], note: "Latest completed 5-minute candle is unavailable or stale." });
           continue;
         }
-        output.push({ symbol: instrument.symbol, setups: detectIndianSetups(completed, indiaDate) });
+        try {
+          output.push({ symbol: instrument.symbol, setups: detectIndianSetups(completed, indiaDate) });
+        } catch (reason) {
+          output.push({
+            symbol: instrument.symbol,
+            setups: [],
+            note: reason instanceof Error ? reason.message : "Candle validation failed.",
+          });
+        }
       }
       setStrategyRows(output);
       if (output.every((row) => row.setups.length === 0)) {
