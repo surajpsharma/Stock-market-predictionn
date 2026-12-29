@@ -63,6 +63,18 @@ const NSE_EQUITY_SPECIAL_SESSIONS: Record<string, string> = {
   "2027-10-29": "Diwali Laxmi Pujan (Muhurat Trading)",
 };
 
+function candleTimer(now: number) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(now));
+  const part = (type: string) => Number(parts.find((item) => item.type === type)?.value ?? 0);
+  const hour = part("hour"), minute = part("minute"), second = part("second");
+  const sessionMinute = hour * 60 + minute;
+  const inSession = sessionMinute >= 555 && sessionMinute < 930;
+  const remaining = Math.max(0, 300 - ((minute % 5) * 60 + second));
+  return { inSession, remaining: `${String(Math.floor(remaining / 60)).padStart(2, "0")}:${String(remaining % 60).padStart(2, "0")}` };
+}
+
 type Freshness = { label: string; detail: string; tone: "fresh" | "stale" | "closed" | "unknown" };
 
 function parseFeedTime(value?: string): number | null {
@@ -124,7 +136,7 @@ export default function MarketScanner() {
   const [info, setInfo] = useState("");
   const [clock, setClock] = useState(Date.now());
   useEffect(() => {
-    const timer = window.setInterval(() => setClock(Date.now()), 30_000);
+    const timer = window.setInterval(() => setClock(Date.now()), 1_000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -331,7 +343,12 @@ export default function MarketScanner() {
       {strategyRows.length > 0 && (
         <section className="scanner-results" aria-label="Candle strategy scan">
           <h3>Strategy scan · NSE equities · 5-minute candles</h3>
-          <p className="notice">Signals are deterministic pattern detections from completed Angel One candles, not recommendations. Historical setups are not displayed as current signals.</p>
+          <div className="scanner-mover">
+            <span>5-minute candle close timer · IST</span>
+            <strong>{candleTimer(clock).inSession ? candleTimer(clock).remaining : "SESSION CLOSED"}</strong>
+            <small>{candleTimer(clock).inSession ? "Wait for the candle to close; the scanner uses completed candles only." : "Countdown is inactive outside the regular NSE equity session."}</small>
+          </div>
+          <p className="notice">Signals are deterministic pattern detections from completed Angel One candles, not recommendations. Historical setups are not displayed as current signals. The timer follows device time converted to IST; it does not confirm exchange feed freshness.</p>
           <div className="market-table-wrap"><table className="market-table">
             <thead><tr><th>Stock</th><th>Detected setup</th><th>Status</th><th>Entry reference</th><th>Stop-loss</th><th>2R target</th><th>Risk/reward</th><th>Observed at</th><th>Plan note</th></tr></thead>
             <tbody>{strategyRows.flatMap((row) => row.setups.length
