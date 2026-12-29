@@ -436,3 +436,72 @@ export default function PaperPortfolio() {
       setTrades([]);
       setMessage("All paper trades cleared from your cloud portfolio and this browser.");
     } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Could not clear cloud paper history.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="scanner-results" aria-label="Paper portfolio simulator">
+      <h2>Paper Portfolio Simulator</h2>
+      <p className="notice">Paper trading only. Your virtual capital and trade book sync to your signed-in Supabase account. Angel One is used only for read-only quotes. No real orders are sent.</p>
+      <p className="symbol" role="status">{cloudStatus}{syncing ? " · Saving…" : ""}</p>
+      {legacyAvailable && cloudReady && <div className="scanner-actions"><span className="symbol">Older paper history was found in this browser. Import it once into this signed-in account.</span><button className="secondary-button" type="button" onClick={importLegacyHistory} disabled={saving}>Import older browser history</button></div>}
+      <div className="scanner-filters">
+        <label>Virtual starting capital (₹)<input type="number" min="1" step="1000" value={capital} onChange={(event) => setCapital(event.target.value)} disabled={!loaded} /></label>
+      </div>
+      <div className="scanner-movers-grid">
+        <div className="scanner-mover"><span>Available virtual cash</span><strong>{summary.validCapital ? money.format(summary.available) : "Invalid capital"}</strong></div>
+        <div className="scanner-mover"><span>Open positions</span><strong>{summary.openCount}</strong></div>
+        <div className="scanner-mover"><span>Unrealized P&amp;L</span><strong className={summary.unrealized >= 0 ? "positive" : "negative"}>{money.format(summary.unrealized)}</strong></div>
+        <div className="scanner-mover"><span>Realized P&amp;L</span><strong className={summary.realized >= 0 ? "positive" : "negative"}>{money.format(summary.realized)}</strong></div>
+        <div className="scanner-mover"><span>Portfolio equity</span><strong>{summary.validCapital ? money.format(summary.equity) : "—"}</strong></div>
+        <div className="scanner-mover"><span>Closed positions</span><strong>{summary.closedCount}</strong></div>
+        <div className="scanner-mover"><span>Stop-loss alerts</span><strong className={summary.stopAlerts ? "negative" : ""}>{summary.stopAlerts}</strong></div>
+        <div className="scanner-mover"><span>Target alerts</span><strong className={summary.targetAlerts ? "positive" : ""}>{summary.targetAlerts}</strong></div>
+      </div>
+      <h3>Open a virtual position</h3>
+      <div className="scanner-filters">
+        <label>NSE equity symbol<input value={symbol} onChange={(event) => setSymbol(event.target.value)} placeholder="e.g. RELIANCE-EQ" /></label>
+        <label>Quantity (shares)<input type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
+        <label>Entry price (₹)<input type="number" min="0.01" step="0.05" value={entry} onChange={(event) => setEntry(event.target.value)} /></label>
+        <label>Stop-loss (₹)<input type="number" min="0.01" step="0.05" value={stop} onChange={(event) => setStop(event.target.value)} /></label>
+        <label>Target (₹)<input type="number" min="0.01" step="0.05" value={target} onChange={(event) => setTarget(event.target.value)} /></label>
+      </div>
+      <button className="primary-button" type="button" onClick={addTrade} disabled={saving || !loaded || !cloudReady}>{saving ? "Saving…" : "Open paper position"}</button>
+      {message && <p className="notice" role="status">{message}</p>}
+      <h3>Exit monitor</h3>
+      <p className="symbol">Refresh Angel One LTP to update open marks and trigger stop/target alerts. You can still edit a mark manually. Alerts never close a position automatically.</p>
+      <button className="secondary-button" type="button" onClick={refreshPrices} disabled={refreshing || summary.openCount === 0}>{refreshing ? "Refreshing Angel One…" : "Refresh Angel One LTP"}</button>
+      <div className="scanner-actions">
+        <button className="secondary-button" type="button" onClick={enableBrowserAlerts} disabled={notificationStatus.startsWith("Browser alerts enabled")}>Enable browser stop/target alerts</button>
+        <span className="symbol" role="status">{notificationStatus}</span>
+      </div>
+      {summary.stopAlerts + summary.targetAlerts > 0 && <p className="notice" role="alert">{summary.stopAlerts} stop-loss level alert(s) and {summary.targetAlerts} target level alert(s) need your review.</p>}
+      <h3>Trade book</h3>
+      {trades.length === 0 ? <p className="notice">No paper trades yet. Add a virtual position above to start the journal.</p> : (
+        <div className="market-table-wrap">
+          <table className="market-table">
+            <thead><tr><th>Symbol</th><th>Qty</th><th>Entry</th><th>Stop</th><th>Target</th><th>LTP / Manual mark / Exit</th><th>P&amp;L</th><th>Status / Action</th></tr></thead>
+            <tbody>{trades.map((trade) => {
+              const current = trade.status === "open" ? trade.markPrice : (trade.exitPrice ?? trade.entryPrice);
+              const pnl = (current - trade.entryPrice) * trade.quantity;
+              const stopHit = trade.status === "open" && trade.markPrice <= trade.stopLoss;
+              const targetHit = trade.status === "open" && trade.markPrice >= trade.targetPrice;
+              return <tr key={trade.id}>
+                <td><strong>{trade.symbol}</strong><small>{new Date(trade.openedAt).toLocaleString("en-IN")}</small>{trade.lastQuoteAt && <small>Angel One LTP · {new Date(trade.lastQuoteAt).toLocaleTimeString("en-IN")}</small>}</td>
+                <td>{trade.quantity}</td><td>{money.format(trade.entryPrice)}</td><td>{money.format(trade.stopLoss)}</td><td>{money.format(trade.targetPrice)}</td>
+                <td>{trade.status === "open" ? <input aria-label={`${trade.symbol} manual mark price`} type="number" min="0.01" step="0.05" value={trade.markPrice} onChange={(event) => updateMark(trade.id, event.target.value)} /> : money.format(current)}</td>
+                <td className={pnl >= 0 ? "positive" : "negative"}>{money.format(pnl)}</td>
+                <td>{trade.status === "closed" ? <span>Closed</span> : <><span className={stopHit || targetHit ? "scanner-freshness closed" : "scanner-freshness fresh"}>{stopHit ? "STOP LEVEL" : targetHit ? "TARGET LEVEL" : "OPEN"}</span><button className="secondary-button" type="button" onClick={() => closeTrade(trade.id)}>Close at mark</button></>}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </div>
+      )}
+      <div className="scanner-actions"><button className="secondary-button" type="button" onClick={clearHistory} disabled={trades.length === 0 || saving || !cloudReady}>Clear cloud paper history</button></div>
+      <p className="symbol">P&amp;L excludes brokerage, taxes, slippage, dividends and corporate actions. Stop/target alerts require manual review; positions do not auto-close. Local browser cache is account-scoped; older unscoped history is imported only after you choose to import it.</p>
+    </section>
+  );
+}
