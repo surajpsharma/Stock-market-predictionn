@@ -201,6 +201,10 @@ export function runMonteCarlo(
   simulations = 10_000,
 ): MonteCarloReport {
   if (!report.trades.length) throw new Error("Monte Carlo needs at least one historical trade.");
+  if (!Number.isFinite(report.startingCapital) || report.startingCapital <= 0 ||
+      report.trades.some((trade) => !Number.isFinite(trade.rMultiple) || typeof trade.entryAt !== "string")) {
+    throw new Error("Monte Carlo received invalid historical trade outcomes.");
+  }
   if (!Number.isFinite(riskPercent) || riskPercent <= 0 || riskPercent > 5 ||
       !Number.isInteger(simulations) || simulations < 100 || simulations > 50_000) {
     throw new Error("Monte Carlo settings are outside the permitted ranges.");
