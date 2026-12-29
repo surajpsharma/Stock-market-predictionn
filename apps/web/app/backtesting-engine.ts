@@ -100,6 +100,11 @@ export function runHistoricalBacktest(
     }
 
     const entryCandle = candles[cursor + 1];
+    // Intraday signals must not be carried into the next trading session.
+    if (indiaDate(entryCandle.timestamp) !== indiaDate(signalCandle.timestamp)) {
+      cursor += 1;
+      continue;
+    }
     const entryPrice = entryCandle.open;
     const riskPerShare = entryPrice - setup.invalidationPrice;
     if (!Number.isFinite(riskPerShare) || riskPerShare <= 0) {
