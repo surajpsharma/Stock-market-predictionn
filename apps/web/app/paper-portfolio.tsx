@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { createClient } from "@supabase/supabase-js";
 
 type PaperTrade = {
   id: string;
@@ -14,7 +15,21 @@ type PaperTrade = {
   openedAt: string;
   closedAt?: string;
   exitPrice?: number;
+  symbolToken?: string;
+  exchange?: string;
+  lastQuoteAt?: string;
 };
+
+type Instrument = { exchange: string; symbol: string; segment: string; symbol_token: string };
+
+let authClient: ReturnType<typeof createClient> | null = null;
+function getAuthClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) throw new Error("Supabase authentication is not configured.");
+  if (!authClient) authClient = createClient(url, key);
+  return authClient;
+}
 
 const STORAGE_KEY = "bharattrader-paper-portfolio-v1";
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
@@ -30,6 +45,8 @@ export default function PaperPortfolio() {
   const [trades, setTrades] = useState<PaperTrade[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     try {
@@ -73,26 +90,101 @@ export default function PaperPortfolio() {
     };
   }, [capital, trades]);
 
-  function addTrade() {
+  async function addTrade() {
     setMessage("");
     const qty = number(quantity), buy = number(entry), sl = number(stop), tp = number(target);
     const ticker = symbol.trim().toUpperCase();
     if (!ticker || !Number.isInteger(qty) || qty < 1 || ![buy, sl, tp].every((v) => Number.isFinite(v) && v > 0) || sl >= buy || tp <= buy) {
-      setMessage("Valid symbol, whole-share quantity, positive prices, stop below entry and target above entry required.");
+      setMessage("Enter an NSE equity symbol, whole-share quantity, positive prices, stop below entry and target above entry.");
       return;
     }
     if (!summary.validCapital || buy * qty > summary.available) {
       setMessage("Insufficient virtual cash. Increase virtual capital or reduce quantity.");
       return;
     }
-    const trade: PaperTrade = {
-      id: `paper-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      symbol: ticker, quantity: qty, entryPrice: buy, stopLoss: sl, targetPrice: tp,
-      markPrice: buy, status: "open", openedAt: new Date().toISOString(),
-    };
-    setTrades((current) => [trade, ...current]);
-    setMessage(`Paper position opened for ${ticker}. No broker order was sent.`);
-    setSymbol(""); setEntry(""); setStop(""); setTarget(""); setQuantity("1");
+    setSaving(true);
+    try {
+      const params = new URLSearchParams({ q: ticker, exchange: "NSE", segment: "equity", limit: "20" });
+      const response = await fetch(`/api/instruments?${params}`, { cache: "no-store" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not resolve the NSE instrument.");
+      const candidates = (result.instruments ?? []) as Instrument[];
+      const instrument = candidates.find((item) => item.exchange === "NSE" && item.segment === "equity" && item.symbol.toUpperCase() === ticker)
+        ?? candidates.find((item) => item.exchange === "NSE" && item.segment === "equity" && item.symbol.toUpperCase() === `${ticker}-EQ`);
+      if (!instrument) throw new Error("Exact NSE equity contract not found. Try its exchange symbol, e.g. RELIANCE-EQ.");
+      const trade: PaperTrade = {
+        id: `paper-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        symbol: instrument.symbol, symbolToken: instrument.symbol_token, exchange: instrument.exchange,
+        quantity: qty, entryPrice: buy, stopLoss: sl, targetPrice: tp,
+        markPrice: buy, status: "open", openedAt: new Date().toISOString(),
+      };
+      setTrades((current) => [trade, ...current]);
+      setMessage(`Paper position opened for ${instrument.symbol}. Angel One token linked for read-only quote refresh; no order was sent.`);
+      setSymbol(""); setEntry(""); setStop(""); setTarget(""); setQuantity("1");
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Could not open the paper position.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function refreshPrices() {
+    setMessage("");
+    const openTrades = trades.filter((trade) => trade.status === "open" && trade.symbolToken && trade.exchange);
+    const tokens = [...new Set(openTrades.map((trade) => trade.symbolToken as string))];
+    if (!tokens.length) {
+      setMessage("No open positions have an Angel One token. Add a new NSE equity paper position first.");
+      return;
+    }
+    if (tokens.length > 50) {
+      setMessage("Refresh supports up to 50 unique open instruments per request. Close or split the paper watchlist.");
+      return;
+    }
+    setRefreshing(true);
+    try {
+      const { data, error: authError } = await getAuthClient().auth.getSession();
+      const accessToken = data.session?.access_token;
+      if (authError || !accessToken) throw new Error("Please sign in again before refreshing Angel One quotes.");
+      const exchangeTokens: Record<string, string[]> = {};
+      for (const trade of openTrades) {
+        const exchange = (trade.exchange ?? "NSE").toUpperCase();
+        exchangeTokens[exchange] ??= [];
+        if (trade.symbolToken && !exchangeTokens[exchange].includes(trade.symbolToken)) exchangeTokens[exchange].push(trade.symbolToken);
+      }
+      const response = await fetch("/api/angel-one/market-data", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "quote", mode: "LTP", exchangeTokens }),
+        cache: "no-store",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Angel One quote refresh failed.");
+      const fetched = result.data?.fetched;
+      if (!Array.isArray(fetched)) throw new Error("Angel One returned an unexpected quote response.");
+      const quoteMap = new Map<string, number>();
+      for (const quote of fetched as Array<Record<string, unknown>>) {
+        const quoteExchange = String(quote.exchange ?? "").toUpperCase();
+        const token = String(quote.symbolToken ?? "");
+        const ltp = Number(quote.ltp);
+        if (quoteExchange && token && Number.isFinite(ltp) && ltp > 0) quoteMap.set(`${quoteExchange}:${token}`, ltp);
+      }
+      const fetchedAt = typeof result.fetchedAt === "string" ? result.fetchedAt : new Date().toISOString();
+      let updated = 0;
+      setTrades((current) => current.map((trade) => {
+        if (trade.status !== "open" || !trade.symbolToken || !trade.exchange) return trade;
+        const ltp = quoteMap.get(`${trade.exchange.toUpperCase()}:${trade.symbolToken}`);
+        if (ltp === undefined) return trade;
+        updated += 1;
+        return { ...trade, markPrice: ltp, lastQuoteAt: fetchedAt };
+      }));
+      setMessage(updated
+        ? `Refreshed ${updated} paper position(s) from Angel One LTP. Review any stop/target alerts; positions were not auto-closed.`
+        : "Angel One did not return a fresh quote for the open instruments. Existing marks were kept.");
+    } catch (reason) {
+      setMessage(reason instanceof Error ? reason.message : "Angel One quote refresh failed.");
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   function updateMark(id: string, value: string) {
@@ -106,7 +198,7 @@ export default function PaperPortfolio() {
       if (trade.id !== id || trade.status !== "open") return trade;
       return { ...trade, status: "closed", exitPrice: trade.markPrice, closedAt: new Date().toISOString() };
     }));
-    setMessage("Paper position closed at its manually entered mark price.");
+    setMessage("Paper position closed at its current paper mark price.");
   }
 
   function clearHistory() {
@@ -118,7 +210,7 @@ export default function PaperPortfolio() {
   return (
     <section className="scanner-results" aria-label="Paper portfolio simulator">
       <h2>Paper Portfolio Simulator</h2>
-      <p className="notice">Simulation only. Prices are entered manually; this module does not fetch live LTP, save to a server, or send orders to Angel One. Data is stored in this browser only.</p>
+      <p className="notice">Paper trading only. Use Refresh Angel One LTP for read-only quotes; manual marks remain available. No orders are sent. Trade history stays in this browser only.</p>
       <div className="scanner-filters">
         <label>Virtual starting capital (₹)<input type="number" min="1" step="1000" value={capital} onChange={(event) => setCapital(event.target.value)} /></label>
       </div>
@@ -134,16 +226,17 @@ export default function PaperPortfolio() {
       </div>
       <h3>Open a virtual position</h3>
       <div className="scanner-filters">
-        <label>Symbol<input value={symbol} onChange={(event) => setSymbol(event.target.value)} placeholder="e.g. RELIANCE" /></label>
+        <label>NSE equity symbol<input value={symbol} onChange={(event) => setSymbol(event.target.value)} placeholder="e.g. RELIANCE-EQ" /></label>
         <label>Quantity (shares)<input type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label>
         <label>Entry price (₹)<input type="number" min="0.01" step="0.05" value={entry} onChange={(event) => setEntry(event.target.value)} /></label>
         <label>Stop-loss (₹)<input type="number" min="0.01" step="0.05" value={stop} onChange={(event) => setStop(event.target.value)} /></label>
         <label>Target (₹)<input type="number" min="0.01" step="0.05" value={target} onChange={(event) => setTarget(event.target.value)} /></label>
       </div>
-      <button className="primary-button" type="button" onClick={addTrade}>Open paper position</button>
+      <button className="primary-button" type="button" onClick={addTrade} disabled={saving}>{saving ? "Resolving NSE instrument…" : "Open paper position"}</button>
       {message && <p className="notice" role="status">{message}</p>}
       <h3>Exit monitor</h3>
-      <p className="symbol">Stop-loss and target levels are checked against each manually updated mark price. Alerts never close a position automatically.</p>
+      <p className="symbol">Refresh Angel One LTP to update open marks and trigger stop/target alerts. You can still edit a mark manually. Alerts never close a position automatically.</p>
+      <button className="secondary-button" type="button" onClick={refreshPrices} disabled={refreshing || summary.openCount === 0}>{refreshing ? "Refreshing Angel One…" : "Refresh Angel One LTP"}</button>
       {summary.stopAlerts + summary.targetAlerts > 0 && <p className="notice" role="alert">{summary.stopAlerts} stop-loss level alert(s) and {summary.targetAlerts} target level alert(s) need your review.</p>}
       <h3>Trade book</h3>
       {trades.length === 0 ? <p className="notice">No paper trades yet. Add a virtual position above to start the journal.</p> : (
@@ -156,7 +249,7 @@ export default function PaperPortfolio() {
               const stopHit = trade.status === "open" && trade.markPrice <= trade.stopLoss;
               const targetHit = trade.status === "open" && trade.markPrice >= trade.targetPrice;
               return <tr key={trade.id}>
-                <td><strong>{trade.symbol}</strong><small>{new Date(trade.openedAt).toLocaleString("en-IN")}</small></td>
+                <td><strong>{trade.symbol}</strong><small>{new Date(trade.openedAt).toLocaleString("en-IN")}</small>{trade.lastQuoteAt && <small>Angel One LTP · {new Date(trade.lastQuoteAt).toLocaleTimeString("en-IN")}</small>}</td>
                 <td>{trade.quantity}</td><td>{money.format(trade.entryPrice)}</td><td>{money.format(trade.stopLoss)}</td><td>{money.format(trade.targetPrice)}</td>
                 <td>{trade.status === "open" ? <input aria-label={`${trade.symbol} manual mark price`} type="number" min="0.01" step="0.05" value={trade.markPrice} onChange={(event) => updateMark(trade.id, event.target.value)} /> : money.format(current)}</td>
                 <td className={pnl >= 0 ? "positive" : "negative"}>{money.format(pnl)}</td>
