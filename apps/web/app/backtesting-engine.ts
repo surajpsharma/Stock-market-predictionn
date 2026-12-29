@@ -177,3 +177,78 @@ export function runHistoricalBacktest(
     candleCount: candles.length,
   };
 }
+
+export type MonteCarloReport = {
+  simulations: number;
+  tradesPerPath: number;
+  medianEndingEquity: number;
+  fifthPercentileEquity: number;
+  ninetyFifthPercentileEquity: number;
+  probabilityOfLoss: number;
+  medianMaxDrawdown: number;
+  ninetyFifthPercentileDrawdown: number;
+};
+
+/** Bootstrap historical trade R-multiples with a seeded PRNG for reproducible paths. */
+export function runMonteCarlo(
+  report: BacktestReport,
+  riskPercent: number,
+  simulations = 10_000,
+): MonteCarloReport {
+  if (!report.trades.length) throw new Error("Monte Carlo needs at least one historical trade.");
+  if (!Number.isFinite(riskPercent) || riskPercent <= 0 || riskPercent > 5 ||
+      !Number.isInteger(simulations) || simulations < 100 || simulations > 50_000) {
+    throw new Error("Monte Carlo settings are outside the permitted ranges.");
+  }
+
+  const seedText = report.startingCapital + "|" + riskPercent + "|" +
+    report.trades.map((trade) => trade.entryAt + ":" + trade.rMultiple.toFixed(6)).join("|");
+  let seed = 2166136261;
+  for (let index = 0; index < seedText.length; index += 1) {
+    seed ^= seedText.charCodeAt(index);
+    seed = Math.imul(seed, 16777619);
+  }
+  let state = seed >>> 0 || 1;
+  const random = () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 4_294_967_296;
+  };
+  const endings: number[] = [];
+  const drawdowns: number[] = [];
+  const riskFraction = riskPercent / 100;
+
+  for (let run = 0; run < simulations; run += 1) {
+    let equity = report.startingCapital;
+    let peak = equity;
+    let maxDrawdown = 0;
+    for (let step = 0; step < report.trades.length; step += 1) {
+      const sampled = report.trades[Math.floor(random() * report.trades.length)];
+      equity = Math.max(0, equity * (1 + sampled.rMultiple * riskFraction));
+      peak = Math.max(peak, equity);
+      maxDrawdown = Math.max(maxDrawdown, peak > 0 ? (peak - equity) / peak * 100 : 0);
+      if (equity === 0) break;
+    }
+    endings.push(equity);
+    drawdowns.push(maxDrawdown);
+  }
+
+  const percentile = (values: number[], p: number) => {
+    const sorted = [...values].sort((a, b) => a - b);
+    const position = (sorted.length - 1) * p;
+    const lower = Math.floor(position);
+    const upper = Math.ceil(position);
+    const fraction = position - lower;
+    return sorted[lower] * (1 - fraction) + sorted[upper] * fraction;
+  };
+  return {
+    simulations, tradesPerPath: report.trades.length,
+    medianEndingEquity: percentile(endings, 0.5),
+    fifthPercentileEquity: percentile(endings, 0.05),
+    ninetyFifthPercentileEquity: percentile(endings, 0.95),
+    probabilityOfLoss: endings.filter((value) => value < report.startingCapital).length / simulations * 100,
+    medianMaxDrawdown: percentile(drawdowns, 0.5),
+    ninetyFifthPercentileDrawdown: percentile(drawdowns, 0.95),
+  };
+}
