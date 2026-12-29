@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { buildPaperTradePlan, detectIndianSetups, type StrategyCandle, type StrategySetup } from "./strategy-engine";
+import RiskBudgetManager from "./risk-budget-manager";
 
 type StrategyRow = { symbol: string; setups: StrategySetup[]; note?: string };
 
@@ -350,6 +351,7 @@ export default function MarketScanner() {
           </table></div>
         </section>
       )}
+      {strategyRows.length > 0 && <RiskBudgetManager rows={strategyRows} />}
       {quotes.length > 0 && (
         <div className="scanner-movers-grid">
           <section className="scanner-results" aria-label="Top gainers">
