@@ -54,6 +54,9 @@ export default function RiskBudgetManager({ rows }: Props) {
     plan: buildPaperTradePlan(setup),
   })));
 
+  let reservedRisk = 0;
+  let reservedPositions = 0;
+
   return (
     <section className="scanner-results" aria-label="Risk and budget manager">
       <h3>Risk Manager + Budget Manager · Paper only</h3>
@@ -80,9 +83,11 @@ export default function RiskBudgetManager({ rows }: Props) {
           <table className="market-table">
             <thead><tr><th>Stock</th><th>Setup</th><th>Risk gate</th><th>Risk budget</th><th>Quantity</th><th>Capital used</th><th>Max loss</th><th>Reason</th></tr></thead>
             <tbody>{candidates.map(({ symbol, setup, plan }, index) => {
+              const remainingRisk = settings.remainingDailyRisk - reservedRisk;
+              const availableSlots = settings.maxPositions - settings.openPositions - reservedPositions;
               const riskBudget = settings.valid ? Math.min(
                 settings.capital * settings.riskPercent / 100,
-                Math.max(0, settings.remainingDailyRisk),
+                Math.max(0, remainingRisk),
               ) : 0;
               const allocationCap = settings.valid ? settings.capital * settings.allocationPercent / 100 : 0;
               const riskQuantity = plan.status === "valid" && plan.riskPerShare > 0 ? Math.floor(riskBudget / plan.riskPerShare) : 0;
@@ -91,11 +96,15 @@ export default function RiskBudgetManager({ rows }: Props) {
               const blockedReason = !settings.valid ? "Complete valid risk settings."
                 : setup.status !== "confirmed" ? "Watch only — confirmation required."
                 : plan.status !== "valid" ? plan.reason
-                : settings.openPositions >= settings.maxPositions ? "Maximum open positions reached."
-                : settings.remainingDailyRisk <= 0 ? "Daily loss limit reached."
+                : availableSlots <= 0 ? "Maximum open positions reached."
+                : remainingRisk <= 0 ? "Daily loss limit reached."
                 : quantity < 1 ? "Capital/risk budget is too small for one share."
                 : "PASS — paper sizing only.";
               const pass = blockedReason.startsWith("PASS");
+              if (pass) {
+                reservedRisk += quantity * plan.riskPerShare;
+                reservedPositions += 1;
+              }
               return <tr key={symbol + setup.strategy + index}>
                 <td><strong>{symbol}</strong></td>
                 <td>{setup.strategy.replaceAll("_", " ")}</td>
