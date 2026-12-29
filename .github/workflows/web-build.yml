@@ -2,12 +2,12 @@ name: Web build
 
 on:
   pull_request:
-    branches: [main, feature/instrument-search, feature/angel-one-readonly-auth, feature/angel-one-market-data, feature/angel-one-dashboard-feed, feature/market-scanner-readonly]
+    branches: [main, feature/instrument-search, feature/angel-one-readonly-auth, feature/angel-one-market-data, feature/angel-one-dashboard-feed, feature/market-scanner-readonly, feature/india-strategy-scanner-engine]
     paths:
       - "apps/web/**"
       - ".github/workflows/web-build.yml"
   push:
-    branches: [feature/angel-one-readonly-auth, feature/angel-one-market-data, feature/angel-one-dashboard-feed, feature/market-scanner-readonly]
+    branches: [feature/angel-one-readonly-auth, feature/angel-one-market-data, feature/angel-one-dashboard-feed, feature/market-scanner-readonly, feature/india-strategy-scanner-engine]
     paths:
       - "apps/web/**"
       - ".github/workflows/web-build.yml"
