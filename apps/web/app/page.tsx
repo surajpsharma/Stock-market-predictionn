@@ -8,6 +8,7 @@ import InstrumentExplorer from "./instrument-explorer";
 import AngelOneMarketData from "./angel-one-market-data";
 import PaperPortfolio from "./paper-portfolio";
 import BacktestingLab from "./backtesting-lab";
+import ResearchNews from "./research-news";
 
 type View = "overview" | "scanner" | "instruments" | "charts" | "research" | "paper" | "backtesting";
 type AuthView = "login" | "signup";
@@ -245,13 +246,7 @@ export default function Home() {
               {activeView === "instruments" && <InstrumentExplorer />}
               {activeView === "charts" && <AngelOneMarketData onReconnect={connectAngelOne} />}
 
-              {activeView === "research" && (
-                <section className="feature-placeholder">
-                  <span className="placeholder-icon">✳</span><p className="eyebrow">COMING IN A FUTURE PHASE</p><h2>Evidence before predictions</h2>
-                  <p>AI research will summarize company fundamentals, exchange filings, news catalysts and technical context with source links. It will not invent target prices or promise returns.</p>
-                  <div className="placeholder-list"><span>01 · Source-linked research notes</span><span>02 · Risk and uncertainty summary</span><span>03 · Model validation before any signal</span></div>
-                </section>
-              )}
+              {activeView === "research" && <ResearchNews />}
 
               {activeView === "paper" && <PaperPortfolio />}
 
