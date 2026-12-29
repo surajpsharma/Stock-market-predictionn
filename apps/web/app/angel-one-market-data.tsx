@@ -40,7 +40,7 @@ function timestamp(value: string) {
   }).format(parsed);
 }
 
-export default function AngelOneMarketData() {
+export default function AngelOneMarketData({ onReconnect }: { onReconnect: () => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [candles, setCandles] = useState<Candle[]>([]);
@@ -154,7 +154,7 @@ export default function AngelOneMarketData() {
         ) : <div className="chart-empty"><span>⌁</span><strong>{busy ? "Fetching verified market data…" : "Your chart will appear here"}</strong><p>Choose a timeframe and load historical NIFTY 50 candles from Angel One.</p><button className="outline-btn" type="button" onClick={() => void loadCandles()} disabled={busy}>{busy ? "Loading…" : "Load 5-minute chart"}</button></div>}
       </div>
       {latest && <div className="candle-details"><span>O <b>{price(latest.open)}</b></span><span>H <b>{price(latest.high)}</b></span><span>L <b>{price(latest.low)}</b></span><span>C <b>{price(latest.close)}</b></span><span>VOL <b>{price(latest.volume)}</b></span></div>}
-      {message && <p className="notice" role="status">{message}</p>}
+      {message && <div className="notice" role="status">{message}{message.toLowerCase().includes("not connected") && <button className="outline-btn" type="button" onClick={onReconnect}>Reconnect Angel One</button>}</div>}
       {fetchedAt && <p className="chart-footnote">Fetched {new Date(fetchedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} · Historical data, not a streaming feed.</p>}
       <details className="quote-details"><summary>Advanced · Test latest quote snapshot</summary><button className="refresh-btn" type="button" onClick={() => void loadQuote()}>Fetch quote snapshot</button>{quote !== null && <pre className="angel-data-result">{JSON.stringify(quote, null, 2)}</pre>}</details>
       <p className="chart-footnote">Paper trading only. This chart does not place orders or generate guaranteed trading signals.</p>
