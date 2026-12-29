@@ -499,3 +499,10 @@ export default function PaperPortfolio() {
               </tr>;
             })}</tbody>
           </table>
+        </div>
+      )}
+      <div className="scanner-actions"><button className="secondary-button" type="button" onClick={clearHistory} disabled={trades.length === 0 || saving || !cloudReady}>Clear cloud paper history</button></div>
+      <p className="symbol">P&amp;L excludes brokerage, taxes, slippage, dividends and corporate actions. Stop/target alerts require manual review; positions do not auto-close. Local browser cache is account-scoped; older unscoped history is imported only after you choose to import it.</p>
+    </section>
+  );
+}
