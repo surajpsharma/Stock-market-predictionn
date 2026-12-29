@@ -75,10 +75,11 @@ export default function BacktestingLab() {
       const selected = instruments.find((item) => item.symbol_token === selectedToken);
       if (!selected) throw new Error("Search and select an NSE equity instrument first.");
       const start = new Date(`${fromDate}T00:00:00+05:30`).getTime();
-      const end = new Date(`${toDate}T23:59:00+05:30`).getTime();
-      const days = (end - start) / 86400000;
-      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || days > 30 || end > Date.now()) {
-        throw new Error("Choose a valid historical date range of up to 30 days, ending no later than today.");
+      const endDay = new Date(`${toDate}T00:00:00+05:30`).getTime();
+      const lastSessionClose = endDay + (15 * 60 + 30) * 60 * 1000;
+      const days = (endDay - start) / 86400000;
+      if (!Number.isFinite(start) || !Number.isFinite(endDay) || endDay < start || days > 30 || lastSessionClose > Date.now()) {
+        throw new Error("Choose a valid historical date range of up to 30 days, ending after the selected day's 15:30 IST session close.");
       }
       const { data, error: authError } = await client().auth.getSession();
       const accessToken = data.session?.access_token;
@@ -140,7 +141,7 @@ export default function BacktestingLab() {
           <div className="scanner-mover"><span>Return</span><strong className={report.returnPercent >= 0 ? "positive" : "negative"}>{pct(report.returnPercent)}</strong></div>
           <div className="scanner-mover"><span>Win rate</span><strong>{pct(report.winRate)}</strong></div>
           <div className="scanner-mover"><span>Profit factor</span><strong>{report.profitFactor === null ? "∞" : report.profitFactor.toFixed(2)}</strong></div>
-          <div className="scanner-mover"><span>Max drawdown</span><strong className="negative">{pct(report.maxDrawdown)}</strong></div>
+          <div className="scanner-mover"><span>Closed-trade max DD</span><strong className="negative">{pct(report.maxDrawdown)}</strong></div>
           <div className="scanner-mover"><span>Average R</span><strong>{report.averageR.toFixed(2)}R</strong></div>
           <div className="scanner-mover"><span>Trades</span><strong>{report.trades.length}</strong></div>
           <div className="scanner-mover"><span>Ending equity</span><strong>{money.format(report.endingEquity)}</strong></div>
