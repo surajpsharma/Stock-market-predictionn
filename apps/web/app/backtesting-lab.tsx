@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { createClient } from "@supabase/supabase-js";
-import { runHistoricalBacktest, type BacktestReport, type BacktestStrategy } from "./backtesting-engine";
+import { runHistoricalBacktest, runMonteCarlo, type BacktestReport, type BacktestStrategy, type MonteCarloReport } from "./backtesting-engine";
 import type { StrategyCandle } from "./strategy-engine";
 
 type Instrument = {
@@ -52,9 +52,10 @@ export default function BacktestingLab() {
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [report, setReport] = useState<BacktestReport | null>(null);
+  const [monteCarlo, setMonteCarlo] = useState<MonteCarloReport | null>(null);
 
   async function searchInstruments() {
-    setSearchBusy(true); setError(""); setInfo(""); setReport(null);
+    setSearchBusy(true); setError(""); setInfo(""); setReport(null); setMonteCarlo(null);
     try {
       const params = new URLSearchParams({ q: query.trim(), exchange: "NSE", segment: "equity", limit: "20" });
       const response = await fetch(`/api/instruments?${params}`, { cache: "no-store" });
@@ -70,7 +71,7 @@ export default function BacktestingLab() {
   }
 
   async function runBacktest() {
-    setBusy(true); setError(""); setInfo(""); setReport(null);
+    setBusy(true); setError(""); setInfo(""); setReport(null); setMonteCarlo(null);
     try {
       const selected = instruments.find((item) => item.symbol_token === selectedToken);
       if (!selected) throw new Error("Search and select an NSE equity instrument first.");
@@ -102,6 +103,7 @@ export default function BacktestingLab() {
         maxAllocationPercent: Number(allocation), riskReward: Number(riskReward), costBps: Number(costBps),
       });
       setReport(output);
+      setMonteCarlo(output.trades.length ? runMonteCarlo(output, Number(riskPercent)) : null);
       setInfo(`Backtest completed using ${output.candleCount} historical 5-minute candles from Angel One. No orders were sent.`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Backtest failed.");
@@ -146,6 +148,19 @@ export default function BacktestingLab() {
           <div className="scanner-mover"><span>Trades</span><strong>{report.trades.length}</strong></div>
           <div className="scanner-mover"><span>Ending equity</span><strong>{money.format(report.endingEquity)}</strong></div>
         </div>
+        {monteCarlo && <>
+          <h3>Time Machine · Monte Carlo (10,000 paths)</h3>
+          <p className="notice">Historical trade outcomes are resampled with replacement using {riskPercent}% risk per trade. Results are deterministic for the same input and are scenario analysis—not a forecast.</p>
+          <div className="scanner-movers-grid">
+            <div className="scanner-mover"><span>Median ending equity</span><strong>{money.format(monteCarlo.medianEndingEquity)}</strong></div>
+            <div className="scanner-mover"><span>Worst 5% ending equity</span><strong className="negative">{money.format(monteCarlo.fifthPercentileEquity)}</strong></div>
+            <div className="scanner-mover"><span>Best 5% ending equity</span><strong className="positive">{money.format(monteCarlo.ninetyFifthPercentileEquity)}</strong></div>
+            <div className="scanner-mover"><span>Chance of ending in loss</span><strong>{pct(monteCarlo.probabilityOfLoss)}</strong></div>
+            <div className="scanner-mover"><span>Median max drawdown</span><strong>{pct(monteCarlo.medianMaxDrawdown)}</strong></div>
+            <div className="scanner-mover"><span>95th percentile drawdown</span><strong className="negative">{pct(monteCarlo.ninetyFifthPercentileDrawdown)}</strong></div>
+          </div>
+          <p className="symbol">Each path resamples {monteCarlo.tradesPerPath} historical trades. This assumes the historical trade distribution remains relevant; it does not model changing market regimes, gaps beyond the historical sample or liquidity changes.</p>
+        </>}
         {report.trades.length ? <div className="market-table-wrap"><table className="market-table">
           <thead><tr><th>Strategy</th><th>Entry time</th><th>Exit time</th><th>Qty</th><th>Entry</th><th>Exit</th><th>Costs</th><th>Net P&amp;L</th><th>Exit reason</th></tr></thead>
           <tbody>{report.trades.slice(0, 100).map((trade, index) => <tr key={`${trade.entryAt}-${index}`}>
