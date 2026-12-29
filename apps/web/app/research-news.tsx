@@ -66,7 +66,7 @@ export default function ResearchNews() {
 
   function exportFilingsCsv() {
     const quote = (value: string) => {
-      const safe = /^[=+\\-@\\t\\r]/.test(value) ? "'" + value : value;
+      const safe = /^[=+\-@\t\r]/.test(value) ? "'" + value : value;
       return '"' + safe.replace(/"/g, '""') + '"';
     };
     const rows = [
@@ -79,7 +79,7 @@ export default function ResearchNews() {
         item.url,
       ]),
     ];
-    const csv = "\\uFEFF" + rows.map((row) => row.map(quote).join(",")).join("\\r\\n");
+    const csv = "\uFEFF" + rows.map((row) => row.map(quote).join(",")).join("\r\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const objectUrl = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
