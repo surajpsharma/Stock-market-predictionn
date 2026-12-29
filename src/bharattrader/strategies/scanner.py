@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from math import isfinite
 from typing import Iterable, Literal
 
 
@@ -21,12 +22,12 @@ class Candle:
 
     def validate(self) -> None:
         values = (self.open, self.high, self.low, self.close)
-        if any(value <= 0 for value in values):
-            raise ValueError("OHLC prices must be positive")
+        if any(not isfinite(value) or value <= 0 for value in values):
+            raise ValueError("OHLC prices must be finite and positive")
         if self.high < max(values) or self.low > min(values):
             raise ValueError("Candle high/low do not contain OHLC prices")
-        if self.volume < 0:
-            raise ValueError("Volume cannot be negative")
+        if not isinstance(self.volume, int) or self.volume < 0:
+            raise ValueError("Volume must be a non-negative integer")
 
 
 @dataclass(frozen=True)
@@ -61,14 +62,16 @@ def opening_range_breakout(candles: Iterable[Candle], *, opening_bars: int = 3) 
     opening = rows[:opening_bars]
     opening_high = max(c.high for c in opening)
     opening_low = min(c.low for c in opening)
-    for candle in rows[opening_bars:]:
-        if candle.close > opening_high:
-            return Setup(
-                strategy="opening_range_breakout", direction="long",
-                status="confirmed", trigger_price=candle.close,
-                invalidation_price=opening_low, observed_at=candle.timestamp,
-                rationale=f"Completed candle closed above the first {opening_bars} bars' high; wick-only breaks are ignored.",
-            )
+    # Live scanning evaluates only the latest completed candle. Historical
+    # replay should call this function on each progressively growing prefix.
+    candle = rows[-1]
+    if candle.close > opening_high:
+        return Setup(
+            strategy="opening_range_breakout", direction="long",
+            status="confirmed", trigger_price=candle.close,
+            invalidation_price=opening_low, observed_at=candle.timestamp,
+            rationale=f"Latest completed candle closed above the first {opening_bars} bars' high; wick-only breaks are ignored.",
+        )
     return None
 
 
