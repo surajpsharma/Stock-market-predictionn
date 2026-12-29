@@ -41,7 +41,8 @@ export async function GET(request: NextRequest) {
     });
     if (!response.ok) throw new Error(`News provider returned HTTP ${response.status}.`);
     const xml = await response.text();
-    const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 20).map(([_, item]) => {
+    const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 20).map((match) => {
+      const item = match[1];
       const title = tag(item, "title");
       const link = tag(item, "link");
       const source = tag(item, "source") || "Google News publisher";
