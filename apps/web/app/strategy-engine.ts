@@ -129,3 +129,39 @@ export function detectIndianSetups(
   ];
   return setups.filter((setup): setup is StrategySetup => setup !== null);
 }
+
+
+export type PaperTradePlan = {
+  entryPrice: number;
+  stopLoss: number;
+  targetPrice: number;
+  riskPerShare: number;
+  rewardPerShare: number;
+  riskReward: number;
+  status: "valid" | "invalid";
+  reason: string;
+};
+
+/** Long-only paper plan; this function never submits broker orders. */
+export function buildPaperTradePlan(setup: StrategySetup, riskReward = 2): PaperTradePlan {
+  const entryPrice = setup.triggerPrice;
+  const stopLoss = setup.invalidationPrice;
+  const riskPerShare = entryPrice - stopLoss;
+  if (!Number.isFinite(entryPrice) || !Number.isFinite(stopLoss) ||
+      entryPrice <= 0 || stopLoss <= 0 || riskPerShare <= 0 ||
+      !Number.isFinite(riskReward) || riskReward < 1 || riskReward > 5) {
+    return {
+      entryPrice, stopLoss, targetPrice: 0, riskPerShare: 0,
+      rewardPerShare: 0, riskReward, status: "invalid",
+      reason: "Invalid long plan: stop-loss must be below the completed-candle entry reference.",
+    };
+  }
+  const rewardPerShare = riskPerShare * riskReward;
+  return {
+    entryPrice, stopLoss, targetPrice: entryPrice + rewardPerShare,
+    riskPerShare, rewardPerShare, riskReward, status: "valid",
+    reason: setup.status === "watch"
+      ? "Watch setup only; wait for separate confirmation. No entry is authorized."
+      : "Paper plan only. Entry reference is the completed candle close; actual fill may differ.",
+  };
+}
