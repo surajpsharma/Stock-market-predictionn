@@ -34,7 +34,7 @@ const pageCopy: Record<View, { eyebrow: string; title: string; description: stri
   overview: { eyebrow: "MARKET OVERVIEW", title: "Your market workspace", description: "A single place to monitor Indian markets, explore instruments and research setups." },
   scanner: { eyebrow: "DISCOVER OPPORTUNITIES", title: "Market scanner", description: "Search contracts and inspect quote snapshots. Movers are shown only when freshness checks pass." },
   instruments: { eyebrow: "CONTRACT MASTER", title: "Instrument explorer", description: "Find supported equities, indices, futures and options from the synced Angel One instrument master." },
-  charts: { eyebrow: "PRICE HISTORY", title: "Charts & candle data", description: "Verify real historical candle responses before enabling chart-based research." },
+  charts: { eyebrow: "PRICE HISTORY", title: "Charts & candle data", description: "Explore NIFTY 50 historical candlesticks across intraday and daily timeframes, sourced directly from Angel One." },
   research: { eyebrow: "INTELLIGENCE WORKSPACE", title: "AI research", description: "Research tools will be enabled only when their source data, methodology and limitations are visible." },
   paper: { eyebrow: "SIMULATION ONLY", title: "Paper portfolio", description: "A virtual trading workspace. No real orders or broker execution." },
   backtesting: { eyebrow: "STRATEGY VALIDATION", title: "Backtesting lab", description: "Test strategies on historical data with costs, drawdown and out-of-sample evaluation." },
