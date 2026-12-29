@@ -19,7 +19,7 @@ export type StrategySetup = {
 };
 
 function validate(candles: StrategyCandle[]): StrategyCandle[] {
-  const rows = [...candles].sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  const rows = [...candles];
   for (const candle of rows) {
     const prices = [candle.open, candle.high, candle.low, candle.close];
     if (!Number.isFinite(Date.parse(candle.timestamp)) ||
@@ -83,11 +83,14 @@ function bullFlag(candles: StrategyCandle[]): StrategySetup | null {
 function rsi(closes: number[], period = 14): number | null {
   if (closes.length <= period) return null;
   const changes = closes.slice(1).map((close, index) => close - closes[index]);
-  const recent = changes.slice(-period);
-  const gains = recent.reduce((sum, change) => sum + Math.max(change, 0), 0) / period;
-  const losses = recent.reduce((sum, change) => sum + Math.max(-change, 0), 0) / period;
-  if (losses === 0) return gains === 0 ? 50 : 100;
-  const strength = gains / losses;
+  let averageGain = changes.slice(0, period).reduce((sum, change) => sum + Math.max(change, 0), 0) / period;
+  let averageLoss = changes.slice(0, period).reduce((sum, change) => sum + Math.max(-change, 0), 0) / period;
+  for (const change of changes.slice(period)) {
+    averageGain = (averageGain * (period - 1) + Math.max(change, 0)) / period;
+    averageLoss = (averageLoss * (period - 1) + Math.max(-change, 0)) / period;
+  }
+  if (averageLoss === 0) return averageGain === 0 ? 50 : 100;
+  const strength = averageGain / averageLoss;
   return 100 - 100 / (1 + strength);
 }
 
@@ -113,7 +116,12 @@ export function detectIndianSetups(
   indiaDate: string,
 ): StrategySetup[] {
   const candles = validate(input);
-  const today = candles.filter((candle) => candle.timestamp.slice(0, 10) === indiaDate);
+  const today = candles.filter((candle) => {
+    const localDate = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(new Date(candle.timestamp));
+    return localDate === indiaDate;
+  });
   const setups = [
     orb(today),
     bullFlag(candles),
