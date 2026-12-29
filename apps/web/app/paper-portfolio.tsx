@@ -47,6 +47,7 @@ export default function PaperPortfolio() {
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [notificationStatus, setNotificationStatus] = useState("Browser alerts are optional and currently off.");
 
   useEffect(() => {
     try {
@@ -128,6 +129,23 @@ export default function PaperPortfolio() {
     }
   }
 
+  async function enableBrowserAlerts() {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      setNotificationStatus("This browser does not support desktop notifications.");
+      return;
+    }
+    try {
+      const permission = await window.Notification.requestPermission();
+      setNotificationStatus(permission === "granted"
+        ? "Browser alerts enabled for newly crossed stop/target levels."
+        : permission === "denied"
+          ? "Browser alerts are blocked in browser settings."
+          : "Browser alert permission was not granted.");
+    } catch {
+      setNotificationStatus("Could not request browser notification permission.");
+    }
+  }
+
   async function refreshPrices() {
     setMessage("");
     const openTrades = trades.filter((trade) => trade.status === "open" && trade.symbolToken && trade.exchange);
@@ -169,17 +187,31 @@ export default function PaperPortfolio() {
         if (quoteExchange && token && Number.isFinite(ltp) && ltp > 0) quoteMap.set(`${quoteExchange}:${token}`, ltp);
       }
       const fetchedAt = typeof result.fetchedAt === "string" ? result.fetchedAt : new Date().toISOString();
-      const updated = openTrades.filter((trade) =>
+      const matchedTrades = openTrades.filter((trade) =>
         quoteMap.has(`${trade.exchange?.toUpperCase()}:${trade.symbolToken}`)
-      ).length;
+      );
+      const crossed = matchedTrades.flatMap((trade) => {
+        const ltp = quoteMap.get(`${trade.exchange?.toUpperCase()}:${trade.symbolToken}`);
+        if (ltp === undefined) return [];
+        const stopCrossed = trade.markPrice > trade.stopLoss && ltp <= trade.stopLoss;
+        const targetCrossed = trade.markPrice < trade.targetPrice && ltp >= trade.targetPrice;
+        return stopCrossed ? [{ trade, level: "stop-loss", ltp }]
+          : targetCrossed ? [{ trade, level: "target", ltp }] : [];
+      });
       setTrades((current) => current.map((trade) => {
         if (trade.status !== "open" || !trade.symbolToken || !trade.exchange) return trade;
         const ltp = quoteMap.get(`${trade.exchange.toUpperCase()}:${trade.symbolToken}`);
         if (ltp === undefined) return trade;
         return { ...trade, markPrice: ltp, lastQuoteAt: fetchedAt };
       }));
-      setMessage(updated
-        ? `Refreshed ${updated} paper position(s) from Angel One LTP. Review any stop/target alerts; positions were not auto-closed.`
+      if (crossed.length && typeof window !== "undefined" && "Notification" in window && window.Notification.permission === "granted") {
+        crossed.forEach(({ trade, level, ltp }) => new window.Notification(`BharatTrader · ${level} level`, {
+          body: `${trade.symbol}: LTP ₹${ltp.toFixed(2)} crossed your ${level} level. Review the paper position; it was not auto-closed.`,
+          tag: `bharattrader-${trade.id}-${level}`,
+        }));
+      }
+      setMessage(matchedTrades.length
+        ? `Refreshed ${matchedTrades.length} paper position(s) from Angel One LTP. ${crossed.length} new level crossing(s); review them manually. No position was auto-closed.`
         : "Angel One did not return a fresh quote for the open instruments. Existing marks were kept.");
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "Angel One quote refresh failed.");
@@ -238,6 +270,10 @@ export default function PaperPortfolio() {
       <h3>Exit monitor</h3>
       <p className="symbol">Refresh Angel One LTP to update open marks and trigger stop/target alerts. You can still edit a mark manually. Alerts never close a position automatically.</p>
       <button className="secondary-button" type="button" onClick={refreshPrices} disabled={refreshing || summary.openCount === 0}>{refreshing ? "Refreshing Angel One…" : "Refresh Angel One LTP"}</button>
+      <div className="scanner-actions">
+        <button className="secondary-button" type="button" onClick={enableBrowserAlerts} disabled={notificationStatus.startsWith("Browser alerts enabled")}>Enable browser stop/target alerts</button>
+        <span className="symbol" role="status">{notificationStatus}</span>
+      </div>
       {summary.stopAlerts + summary.targetAlerts > 0 && <p className="notice" role="alert">{summary.stopAlerts} stop-loss level alert(s) and {summary.targetAlerts} target level alert(s) need your review.</p>}
       <h3>Trade book</h3>
       {trades.length === 0 ? <p className="notice">No paper trades yet. Add a virtual position above to start the journal.</p> : (
