@@ -61,3 +61,28 @@ def test_invalid_ohlc_is_rejected():
     candle = series([(100, 99, 98, 101, 100)])[0]
     with pytest.raises(ValueError, match="high/low"):
         opening_range_breakout([candle])
+
+
+def test_orb_does_not_replay_an_old_breakout_as_a_current_signal():
+    candles = series([
+        (100, 102, 99, 101, 1000),
+        (101, 103, 100, 102, 1100),
+        (102, 104, 101, 103, 1200),
+        (104, 106, 103, 105, 1800),  # earlier completed breakout
+        (105, 105.5, 102, 103, 1400),  # latest candle closed back in range
+    ])
+    assert opening_range_breakout(candles) is None
+
+
+def test_non_finite_prices_are_rejected():
+    candle = series([(100, 102, 99, 101, 100)])[0]
+    invalid = Candle(candle.timestamp, float("nan"), 102, 99, 101, 100)
+    with pytest.raises(ValueError, match="finite"):
+        opening_range_breakout([invalid])
+
+
+def test_fractional_volume_is_rejected():
+    candle = series([(100, 102, 99, 101, 100)])[0]
+    invalid = Candle(candle.timestamp, 100, 102, 99, 101, 1.5)
+    with pytest.raises(ValueError, match="integer"):
+        opening_range_breakout([invalid])
