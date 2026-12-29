@@ -64,6 +64,31 @@ export default function ResearchNews() {
     count: categorizedFilings.filter((item) => item.category === name).length,
   })), [categorizedFilings]);
 
+  function exportFilingsCsv() {
+    const quote = (value: string) => {
+      const safe = /^[=+\\-@\\t\\r]/.test(value) ? "'" + value : value;
+      return '"' + safe.replace(/"/g, '""') + '"';
+    };
+    const rows = [
+      ["Category", "Published at (IST)", "Title", "Summary", "Original NSE URL"],
+      ...visibleFilings.map((item) => [
+        item.category,
+        item.publishedAt ? new Date(item.publishedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : "",
+        item.title,
+        item.summary,
+        item.url,
+      ]),
+    ];
+    const csv = "\\uFEFF" + rows.map((row) => row.map(quote).join(",")).join("\\r\\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = "bharattrader-nse-disclosures.csv";
+    anchor.click();
+    URL.revokeObjectURL(objectUrl);
+  }
+
   async function search() {
     setBusy(true); setError("");
     if (tab === "headlines") setResult(null);
@@ -115,8 +140,14 @@ export default function ResearchNews() {
               {FILING_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
           </label>
+          <label>Date range
+            <select value={filingWindow} onChange={(event) => setFilingWindow(event.target.value as FilingWindow)}>
+              {(["All available", "24 hours", "7 days", "30 days"] as FilingWindow[]).map((item) => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </label>
         </div>
-        <div className="scanner-actions"><strong>{visibleFilings.length} displayed</strong><span className="symbol">Categories are assigned by transparent title/summary keyword rules.</span></div>
+        <div className="scanner-actions"><strong>{visibleFilings.length} displayed</strong><span className="symbol">Categories use transparent title/summary keyword rules.</span></div>
+        <button className="secondary-button" type="button" onClick={exportFilingsCsv} disabled={!visibleFilings.length}>Export displayed filings CSV</button>
         {visibleFilings.length ? <div className="news-list">
           {visibleFilings.map((item) => <article className="news-item" key={item.url}>
             <div className="scanner-actions"><span className="eyebrow">NSE OFFICIAL DISCLOSURE · {item.category.toUpperCase()}</span><span className="symbol">{dateLabel(item.publishedAt)}</span></div>
