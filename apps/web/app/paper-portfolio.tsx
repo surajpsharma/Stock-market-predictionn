@@ -24,12 +24,12 @@ type Instrument = { exchange: string; symbol: string; segment: string; symbol_to
 type SavedPortfolio = { capital?: string; trades?: PaperTrade[] };
 type CloudTrade = Record<string, unknown>;
 
-let authClient: ReturnType<typeof createClient<any>> | null = null;
-function getAuthClient(): ReturnType<typeof createClient<any>> {
+let authClient: ReturnType<typeof createClient> | null = null;
+function getAuthClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) throw new Error("Supabase authentication is not configured.");
-  if (!authClient) authClient = createClient<any>(url, key);
+  if (!authClient) authClient = createClient(url, key);
   return authClient;
 }
 
@@ -212,11 +212,11 @@ export default function PaperPortfolio() {
           user_id: userId,
           virtual_capital: virtualCapital,
           updated_at: new Date().toISOString(),
-        }, { onConflict: "user_id" });
+        } as never, { onConflict: "user_id" });
         if (settingsError) throw settingsError;
         if (trades.length) {
           const { error: tradesError } = await client.from("paper_portfolio_trades").upsert(
-            trades.map((trade) => toCloudTrade(trade, userId)),
+            trades.map((trade) => toCloudTrade(trade, userId)) as never,
             { onConflict: "id" },
           );
           if (tradesError) throw tradesError;
@@ -264,11 +264,11 @@ export default function PaperPortfolio() {
       if (typeof legacy.capital === "string" && Number.isFinite(Number(legacy.capital)) && Number(legacy.capital) > 0) {
         const { error } = await client.from("paper_portfolio_settings").upsert({
           user_id: userId, virtual_capital: Number(legacy.capital), updated_at: new Date().toISOString(),
-        }, { onConflict: "user_id" });
+        } as never, { onConflict: "user_id" });
         if (error) throw error;
       }
       if (imported.length) {
-        const { error } = await client.from("paper_portfolio_trades").upsert(imported.map((trade) => toCloudTrade(trade, userId)), { onConflict: "id" });
+        const { error } = await client.from("paper_portfolio_trades").upsert(imported.map((trade) => toCloudTrade(trade, userId)) as never, { onConflict: "id" });
         if (error) throw error;
       }
       const { data, error: readError } = await client.from("paper_portfolio_trades").select("*").eq("user_id", userId).order("opened_at", { ascending: false });
