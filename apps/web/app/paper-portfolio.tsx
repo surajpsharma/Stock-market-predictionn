@@ -145,8 +145,9 @@ export default function PaperPortfolio() {
         const cachedTrades = Array.isArray(cached?.trades) ? cached.trades.filter(isValidTrade) : [];
         const useCache = remoteTrades.length === 0 && cachedTrades.length > 0;
         const nextTrades = useCache ? cachedTrades : remoteTrades;
-        const nextCapital = settingsResult.data
-          ? String(settingsResult.data.virtual_capital)
+        const settingsRow = settingsResult.data as unknown as { virtual_capital: number | string } | null;
+        const nextCapital = settingsRow
+          ? String(settingsRow.virtual_capital)
           : (typeof cached?.capital === "string" ? cached.capital : "100000");
         if (!active) return;
         setTrades(nextTrades);
@@ -498,10 +499,3 @@ export default function PaperPortfolio() {
               </tr>;
             })}</tbody>
           </table>
-        </div>
-      )}
-      <div className="scanner-actions"><button className="secondary-button" type="button" onClick={clearHistory} disabled={trades.length === 0 || saving || !cloudReady}>Clear cloud paper history</button></div>
-      <p className="symbol">P&amp;L excludes brokerage, taxes, slippage, dividends and corporate actions. Stop/target alerts require manual review; positions do not auto-close. Local browser cache is account-scoped; older unscoped history is imported only after you choose to import it.</p>
-    </section>
-  );
-}
