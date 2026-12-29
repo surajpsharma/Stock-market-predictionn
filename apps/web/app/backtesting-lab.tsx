@@ -110,6 +110,29 @@ export default function BacktestingLab() {
     } finally { setBusy(false); }
   }
 
+  const selectedInstrument = instruments.find((item) => item.symbol_token === selectedToken);
+
+  function exportTrades() {
+    if (!report?.trades.length) return;
+    const headers = ["symbol", "strategy", "signal_at_ist", "entry_at_ist", "exit_at_ist", "quantity", "entry_price", "exit_price", "stop_loss", "target", "estimated_costs", "net_pnl", "r_multiple", "exit_reason"];
+    const rows = report.trades.map((trade) => [
+      selectedInstrument?.symbol ?? "NSE_EQUITY", trade.strategy, formatDate(trade.signalAt),
+      formatDate(trade.entryAt), formatDate(trade.exitAt), trade.quantity, trade.entryPrice,
+      trade.exitPrice, trade.stopLoss, trade.targetPrice, trade.estimatedCosts, trade.netPnl,
+      trade.rMultiple, trade.exitReason,
+    ]);
+    const csv = [headers, ...rows].map((row) => row.map((value) => `"${String(value).replaceAll('"', '""')}"`).join(",")).join("\r\n");
+    const blob = new Blob(["\\uFEFF", csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `bharattrader-backtest-${selectedInstrument?.symbol ?? "equity"}-${fromDate}-to-${toDate}.csv`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   return (
     <section className="module scanner-panel" aria-label="Historical backtesting lab">
       <div className="module-head"><span className="number">TIME MACHINE · HISTORICAL REPLAY</span><span className="status">Paper research only</span></div>
@@ -161,6 +184,7 @@ export default function BacktestingLab() {
           </div>
           <p className="symbol">Each path resamples {monteCarlo.tradesPerPath} historical trades. This assumes the historical trade distribution remains relevant; it does not model changing market regimes, gaps beyond the historical sample or liquidity changes.</p>
         </>}
+        {report.trades.length > 0 && <button className="secondary-button" type="button" onClick={exportTrades}>Export trades CSV</button>}
         {report.trades.length ? <div className="market-table-wrap"><table className="market-table">
           <thead><tr><th>Strategy</th><th>Entry time</th><th>Exit time</th><th>Qty</th><th>Entry</th><th>Exit</th><th>Costs</th><th>Net P&amp;L</th><th>Exit reason</th></tr></thead>
           <tbody>{report.trades.slice(0, 100).map((trade, index) => <tr key={`${trade.entryAt}-${index}`}>
