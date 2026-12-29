@@ -7,6 +7,7 @@ import MarketScanner from "./market-scanner";
 import InstrumentExplorer from "./instrument-explorer";
 import AngelOneMarketData from "./angel-one-market-data";
 import PaperPortfolio from "./paper-portfolio";
+import BacktestingLab from "./backtesting-lab";
 
 type View = "overview" | "scanner" | "instruments" | "charts" | "research" | "paper" | "backtesting";
 type AuthView = "login" | "signup";
@@ -254,13 +255,7 @@ export default function Home() {
 
               {activeView === "paper" && <PaperPortfolio />}
 
-              {activeView === "backtesting" && (
-                <section className="feature-placeholder">
-                  <span className="placeholder-icon">◷</span><p className="eyebrow">VALIDATION MODULE · NOT YET ENABLED</p><h2>Test the strategy, not the story</h2>
-                  <p>Backtests will include historical candle quality checks, transaction costs, slippage assumptions, drawdown, benchmark comparison and out-of-sample results.</p>
-                  <div className="placeholder-list"><span>01 · Historical strategy runs</span><span>02 · Brokerage and slippage assumptions</span><span>03 · Walk-forward and out-of-sample reports</span></div>
-                </section>
-              )}
+              {activeView === "backtesting" && <BacktestingLab />}
 
               <footer className="dashboard-footer"><span>BHARATTRADER AI</span><span>Data quality first · Paper trading only · No live orders</span></footer>
             </div>
