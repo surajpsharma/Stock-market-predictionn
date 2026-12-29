@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Enter a valid NSE symbol or company name." }, { status: 400 });
   }
 
-  const query = `"${symbol.replace(/-EQ$/, "")}" India stock market`;
+  const query = `"${symbol.replace(/-EQ$/, "")}" India stock market when:7d`;
   const url = new URL("https://news.google.com/rss/search");
   url.searchParams.set("q", query);
   url.searchParams.set("hl", "en-IN");
@@ -54,7 +54,8 @@ export async function GET(request: NextRequest) {
         source,
         publishedAt: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : null,
       };
-    }).filter((item) => item.title && item.url);
+    }).filter((item) => item.title && item.url)
+      .sort((a, b) => Date.parse(b.publishedAt ?? "") - Date.parse(a.publishedAt ?? ""));
 
     return NextResponse.json({
       symbol,
