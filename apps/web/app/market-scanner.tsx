@@ -116,8 +116,11 @@ export default function MarketScanner() {
   const changePercent = (quote: Quote): number | null => quote.percentChange ?? (quote.close ? (quote.ltp - quote.close) / quote.close * 100 : null);
   const rows = quotes.map((quote) => ({ quote, instrument: instrumentByToken.get(quote.symbolToken) }))
     .sort((a, b) => (changePercent(b.quote) ?? Number.NEGATIVE_INFINITY) - (changePercent(a.quote) ?? Number.NEGATIVE_INFINITY));
-  const gainers = rows.filter(({ quote }) => (changePercent(quote) ?? 0) > 0).slice(0, 5);
-  const losers = rows.filter(({ quote }) => (changePercent(quote) ?? 0) < 0).slice(-5).reverse();
+  // Rank movers only when the exchange feed timestamp is recent and the regular session is open.
+  // This prevents stale after-hours snapshots from being presented as current market movers.
+  const freshRows = rows.filter(({ quote }) => quoteFreshness(quote.exchFeedTime, clock).tone === "fresh");
+  const gainers = freshRows.filter(({ quote }) => (changePercent(quote) ?? 0) > 0).slice(0, 5);
+  const losers = freshRows.filter(({ quote }) => (changePercent(quote) ?? 0) < 0).slice(-5).reverse();
 
   return (
     <section className="module scanner-panel" aria-label="Market scanner">
@@ -153,13 +156,13 @@ export default function MarketScanner() {
             <h3>Top 5 Gainers · selected instruments</h3>
             {gainers.length ? <div className="market-table-wrap"><table className="market-table"><thead><tr><th>Instrument</th><th>LTP</th><th>Change %</th></tr></thead><tbody>
               {gainers.map(({ quote, instrument }) => <tr key={quote.symbolToken}><td><strong>{instrument?.symbol ?? quote.tradingSymbol}</strong><span className="symbol">{instrument?.exchange ?? ""}</span></td><td className="price">{money.format(quote.ltp)}</td><td className="positive">+{pct.format(changePercent(quote) ?? 0)}%</td></tr>)}
-            </tbody></table></div> : <p className="notice">No positive movers in this scan.</p>}
+            </tbody></table></div> : <p className="notice">No fresh positive movers in this scan.</p>}
           </section>
           <section className="scanner-results" aria-label="Top losers">
             <h3>Top 5 Losers · selected instruments</h3>
             {losers.length ? <div className="market-table-wrap"><table className="market-table"><thead><tr><th>Instrument</th><th>LTP</th><th>Change %</th></tr></thead><tbody>
               {losers.map(({ quote, instrument }) => <tr key={quote.symbolToken}><td><strong>{instrument?.symbol ?? quote.tradingSymbol}</strong><span className="symbol">{instrument?.exchange ?? ""}</span></td><td className="price">{money.format(quote.ltp)}</td><td className="negative">{pct.format(changePercent(quote) ?? 0)}%</td></tr>)}
-            </tbody></table></div> : <p className="notice">No negative movers in this scan.</p>}
+            </tbody></table></div> : <p className="notice">No fresh negative movers in this scan.</p>}
           </section>
         </div>
       )}
