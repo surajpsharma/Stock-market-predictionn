@@ -5,10 +5,12 @@ chronologically ordered candles from an authenticated data source.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from math import isfinite
-from typing import Iterable, Literal
+from itertools import pairwise
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -45,7 +47,7 @@ def _validated(candles: Iterable[Candle]) -> list[Candle]:
     rows = list(candles)
     for candle in rows:
         candle.validate()
-    if any(a.timestamp >= b.timestamp for a, b in zip(rows, rows[1:])):
+    if any(a.timestamp >= b.timestamp for a, b in pairwise(rows)):
         raise ValueError("Candles must be strictly chronological with no duplicate times")
     return rows
 
@@ -106,7 +108,7 @@ def bull_flag(candles: Iterable[Candle], *, pole_bars: int = 5, flag_min: int = 
 def _rsi(closes: list[float], period: int = 14) -> float | None:
     if len(closes) <= period:
         return None
-    changes = [b - a for a, b in zip(closes, closes[1:])]
+    changes = [b - a for a, b in pairwise(closes)]
     gains = [max(change, 0.0) for change in changes[-period:]]
     losses = [max(-change, 0.0) for change in changes[-period:]]
     avg_gain = sum(gains) / period
