@@ -1,14 +1,17 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from bharattrader.strategies.scanner import (
-    Candle, bull_flag, opening_range_breakout, oversold_reversal, scan_setups,
+    Candle,
+    bull_flag,
+    opening_range_breakout,
+    scan_setups,
 )
 
 
 def series(rows):
-    start = datetime(2026, 1, 5, 3, 45, tzinfo=timezone.utc)
+    start = datetime(2026, 1, 5, 3, 45, tzinfo=UTC)
     return [
         Candle(start + timedelta(minutes=5 * i), *row)
         for i, row in enumerate(rows)
