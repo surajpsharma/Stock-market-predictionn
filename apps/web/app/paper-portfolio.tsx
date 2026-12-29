@@ -24,12 +24,12 @@ type Instrument = { exchange: string; symbol: string; segment: string; symbol_to
 type SavedPortfolio = { capital?: string; trades?: PaperTrade[] };
 type CloudTrade = Record<string, unknown>;
 
-let authClient: ReturnType<typeof createClient> | null = null;
-function getAuthClient() {
+let authClient: ReturnType<typeof createClient<any>> | null = null;
+function getAuthClient(): ReturnType<typeof createClient<any>> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) throw new Error("Supabase authentication is not configured.");
-  if (!authClient) authClient = createClient(url, key);
+  if (!authClient) authClient = createClient<any>(url, key);
   return authClient;
 }
 
