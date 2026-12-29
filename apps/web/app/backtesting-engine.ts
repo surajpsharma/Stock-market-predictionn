@@ -17,7 +17,7 @@ export type BacktestTrade = {
   estimatedCosts: number;
   netPnl: number;
   rMultiple: number;
-  exitReason: "stop_loss" | "target" | "end_of_data";
+  exitReason: "stop_loss" | "target" | "end_of_day" | "end_of_data";
 };
 
 export type BacktestReport = {
@@ -121,13 +121,21 @@ export function runHistoricalBacktest(
     let exitIndex = candles.length - 1;
     let exitPrice = candles[exitIndex].close;
     let exitReason: BacktestTrade["exitReason"] = "end_of_data";
+    const entryDate = indiaDate(entryCandle.timestamp);
     for (let index = cursor + 1; index < candles.length; index += 1) {
       const candle = candles[index];
+      if (indiaDate(candle.timestamp) !== entryDate) {
+        exitIndex = index - 1;
+        exitPrice = candles[exitIndex].close;
+        exitReason = "end_of_day";
+        break;
+      }
       const stopTouched = candle.low <= setup.invalidationPrice;
       const targetTouched = candle.high >= targetPrice;
       if (stopTouched) {
         exitIndex = index;
-        exitPrice = setup.invalidationPrice;
+        // A gap through the stop is filled at the worse opening price.
+        exitPrice = Math.min(candle.open, setup.invalidationPrice);
         exitReason = "stop_loss";
         break;
       }
