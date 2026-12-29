@@ -241,7 +241,7 @@ export default function Home() {
 
               {activeView === "scanner" && <MarketScanner />}
               {activeView === "instruments" && <InstrumentExplorer />}
-              {activeView === "charts" && <AngelOneMarketData />}
+              {activeView === "charts" && <AngelOneMarketData onReconnect={connectAngelOne} />}
 
               {activeView === "research" && (
                 <section className="feature-placeholder">
