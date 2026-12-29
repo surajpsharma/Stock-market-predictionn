@@ -25,7 +25,7 @@ type Freshness = { label: string; detail: string; tone: "fresh" | "stale" | "clo
 
 function parseFeedTime(value?: string): number | null {
   if (!value) return null;
-  const match = /^(\\d{1,2})-([A-Za-z]{3})-(\\d{4}) (\\d{2}):(\\d{2}):(\\d{2})$/.exec(value.trim());
+  const match = /^(\d{1,2})-([A-Za-z]{3})-(\d{4}) (\d{2}):(\d{2}):(\d{2})$/.exec(value.trim());
   if (!match) return null;
   const months: Record<string, number> = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
   const month = months[match[2]];
