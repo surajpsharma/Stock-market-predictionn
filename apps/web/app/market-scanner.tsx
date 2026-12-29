@@ -72,15 +72,12 @@ function parseFeedTime(value?: string): number | null {
 }
 
 function quoteFreshness(value?: string, now = Date.now(), exchange?: string, segment?: string): Freshness {
-  const timestamp = parseFeedTime(value);
-  if (timestamp === null) return { label: "Timestamp unavailable", detail: "Cannot verify quote freshness.", tone: "unknown" };
-  const ageMs = now - timestamp;
   const indiaDateParts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
   }).formatToParts(now);
   const datePart = (type: string) => indiaDateParts.find((item) => item.type === type)?.value ?? "";
   const indiaDate = datePart("year") + "-" + datePart("month") + "-" + datePart("day");
-  if (ageMs < -120_000) return { label: "Timestamp in future", detail: "Check the broker feed clock before using this quote.", tone: "unknown" };
+  // Exchange calendar status must be determined even when Angel One omits feed time.
   if (exchange === "NSE" && segment?.toLowerCase() === "equity" && NSE_EQUITY_SPECIAL_SESSIONS[indiaDate]) {
     return {
       label: "Special session timing unverified",
@@ -95,11 +92,15 @@ function quoteFreshness(value?: string, now = Date.now(), exchange?: string, seg
       tone: "closed",
     };
   }
+  const timestamp = parseFeedTime(value);
+  if (timestamp === null) return { label: "Timestamp unavailable", detail: "Cannot verify quote freshness.", tone: "unknown" };
+  const ageMs = now - timestamp;
+  if (ageMs < -120_000) return { label: "Timestamp in future", detail: "Check the broker feed clock before using this quote.", tone: "unknown" };
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
   const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
   const minuteOfDay = Number(part("hour")) * 60 + Number(part("minute"));
   const inSession = ["Mon", "Tue", "Wed", "Thu", "Fri"].includes(part("weekday")) && minuteOfDay >= 555 && minuteOfDay <= 930;
-  if (!inSession) return { label: "Outside regular session", detail: "Not a live regular-session intraday quote. Exchange holidays are not checked.", tone: "closed" };
+  if (!inSession) return { label: "Outside regular session", detail: "Not a live regular-session intraday quote.", tone: "closed" };
   if (ageMs > 300_000) return { label: "Stale quote", detail: Math.floor(ageMs / 60_000) + " minutes old; do not treat as current.", tone: "stale" };
   return { label: "Recent quote", detail: "Within the 5-minute freshness window; still a REST snapshot.", tone: "fresh" };
 }
@@ -178,12 +179,36 @@ export default function MarketScanner() {
   const freshRows = rows.filter(({ quote, instrument }) => quoteFreshness(quote.exchFeedTime, clock, instrument?.exchange, instrument?.segment).tone === "fresh");
   const gainers = freshRows.filter(({ quote }) => (changePercent(quote) ?? 0) > 0).slice(0, 5);
   const losers = freshRows.filter(({ quote }) => (changePercent(quote) ?? 0) < 0).slice(-5).reverse();
+  const indiaToday = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(clock);
+  const upcomingHolidays = Object.entries(NSE_EQUITY_HOLIDAYS)
+    .filter(([date]) => date >= indiaToday)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(0, 6);
+  const upcomingSpecialSessions = Object.entries(NSE_EQUITY_SPECIAL_SESSIONS)
+    .filter(([date]) => date >= indiaToday)
+    .sort(([a], [b]) => a.localeCompare(b));
 
   return (
     <section className="module scanner-panel" aria-label="Market scanner">
       <div className="module-head"><span className="number">SCANNER · READ ONLY</span><span className="status">Paper research</span></div>
       <h2>Market scanner</h2>
       <p>Search Angel One contracts and scan up to 50 selected instruments using read-only quote snapshots. This scanner does not create buy or sell signals.</p>
+      <section className="scanner-results" aria-label="NSE equity holiday calendar">
+        <h3>NSE Equity Holiday Calendar · 2026–27</h3>
+        <p className="notice">Exchange-published full-day NSE equity holidays. This calendar is visible even before you run a quote scan.</p>
+        {upcomingHolidays.length ? (
+          <div className="market-table-wrap"><table className="market-table">
+            <thead><tr><th>Date</th><th>Holiday</th><th>Status</th></tr></thead>
+            <tbody>{upcomingHolidays.map(([date, name]) => <tr key={date}><td className="data-time">{date}</td><td>{name}</td><td><span className="scanner-freshness closed">Market closed</span></td></tr>)}</tbody>
+          </table></div>
+        ) : <p className="notice">No remaining published full-day NSE equity holidays in the loaded 2026–27 calendar.</p>}
+        {upcomingSpecialSessions.length > 0 && (
+          <div className="notice"><strong>Special sessions:</strong> {upcomingSpecialSessions.map(([date, name]) => date + " · " + name + " (timings not verified)").join("; ")}.</div>
+        )}
+        <p className="symbol">Scope: NSE equity only. BSE, F&O, currency, commodity and unscheduled exchange closures are not included.</p>
+      </section>
       <div className="scanner-filters">
         <label>Symbol or name<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="e.g. RELIANCE" maxLength={40} /></label>
         <label>Exchange<select value={exchange} onChange={(event) => setExchange(event.target.value)}><option>NSE</option><option>BSE</option><option>NFO</option><option>BFO</option><option>MCX</option><option>CDS</option><option>NCX</option></select></label>
