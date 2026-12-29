@@ -150,7 +150,7 @@ export default function BacktestingLab() {
         </div>
         {monteCarlo && <>
           <h3>Time Machine · Monte Carlo (10,000 paths)</h3>
-          <p className="notice">Historical trade outcomes are resampled with replacement using {riskPercent}% risk per trade. Results are deterministic for the same input and are scenario analysis—not a forecast.</p>
+          <p className="notice">Historical trade outcomes are resampled with replacement using {monteCarlo.riskPercent}% risk per trade. Results are deterministic for the same input and are scenario analysis—not a forecast.</p>
           <div className="scanner-movers-grid">
             <div className="scanner-mover"><span>Median ending equity</span><strong>{money.format(monteCarlo.medianEndingEquity)}</strong></div>
             <div className="scanner-mover"><span>Worst 5% ending equity</span><strong className="negative">{money.format(monteCarlo.fifthPercentileEquity)}</strong></div>
