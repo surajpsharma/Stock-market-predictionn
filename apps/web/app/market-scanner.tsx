@@ -113,8 +113,11 @@ export default function MarketScanner() {
   }
 
   const instrumentByToken = new Map(instruments.map((item) => [item.symbol_token, item]));
+  const changePercent = (quote: Quote): number | null => quote.percentChange ?? (quote.close ? (quote.ltp - quote.close) / quote.close * 100 : null);
   const rows = quotes.map((quote) => ({ quote, instrument: instrumentByToken.get(quote.symbolToken) }))
-    .sort((a, b) => (b.quote.percentChange ?? ((b.quote.ltp - (b.quote.close ?? b.quote.ltp)) / (b.quote.close || 1) * 100)) - (a.quote.percentChange ?? ((a.quote.ltp - (a.quote.close ?? a.quote.ltp)) / (a.quote.close || 1) * 100)));
+    .sort((a, b) => (changePercent(b.quote) ?? Number.NEGATIVE_INFINITY) - (changePercent(a.quote) ?? Number.NEGATIVE_INFINITY));
+  const gainers = rows.filter(({ quote }) => (changePercent(quote) ?? 0) > 0).slice(0, 5);
+  const losers = rows.filter(({ quote }) => (changePercent(quote) ?? 0) < 0).slice(-5).reverse();
 
   return (
     <section className="module scanner-panel" aria-label="Market scanner">
@@ -143,6 +146,22 @@ export default function MarketScanner() {
           <div className="market-table-wrap"><table className="market-table"><thead><tr><th>Instrument</th><th>LTP</th><th>Change</th><th>Change %</th><th>Feed timestamp</th><th>Freshness</th></tr></thead><tbody>
           {rows.map(({ quote, instrument }) => { const change = quote.netChange ?? (quote.close !== undefined ? quote.ltp - quote.close : null); const changePercent = quote.percentChange ?? (quote.close ? (quote.ltp - quote.close) / quote.close * 100 : null); const freshness = quoteFreshness(quote.exchFeedTime, clock); return <tr key={quote.symbolToken}><td><strong>{instrument?.symbol ?? quote.tradingSymbol}</strong><span className="symbol">{instrument?.exchange ?? ""} · {instrument?.segment ?? ""}</span></td><td className="price">{money.format(quote.ltp)}</td><td className={change !== null && change >= 0 ? "positive" : "negative"}>{change === null ? "—" : (change >= 0 ? "+" : "") + pct.format(change)}</td><td className={changePercent !== null && changePercent >= 0 ? "positive" : "negative"}>{changePercent === null ? "—" : (changePercent >= 0 ? "+" : "") + pct.format(changePercent) + "%"}</td><td className="data-time">{quote.exchFeedTime ?? "Unavailable"}</td><td><span className={"scanner-freshness " + freshness.tone}>{freshness.label}</span><span className="symbol">{freshness.detail}</span></td></tr>; })}
         </tbody></table></div></div>
+      )}
+      {quotes.length > 0 && (
+        <div className="scanner-movers-grid">
+          <section className="scanner-results" aria-label="Top gainers">
+            <h3>Top 5 Gainers · selected instruments</h3>
+            {gainers.length ? <div className="market-table-wrap"><table className="market-table"><thead><tr><th>Instrument</th><th>LTP</th><th>Change %</th></tr></thead><tbody>
+              {gainers.map(({ quote, instrument }) => <tr key={quote.symbolToken}><td><strong>{instrument?.symbol ?? quote.tradingSymbol}</strong><span className="symbol">{instrument?.exchange ?? ""}</span></td><td className="price">{money.format(quote.ltp)}</td><td className="positive">+{pct.format(changePercent(quote) ?? 0)}%</td></tr>)}
+            </tbody></table></div> : <p className="notice">No positive movers in this scan.</p>}
+          </section>
+          <section className="scanner-results" aria-label="Top losers">
+            <h3>Top 5 Losers · selected instruments</h3>
+            {losers.length ? <div className="market-table-wrap"><table className="market-table"><thead><tr><th>Instrument</th><th>LTP</th><th>Change %</th></tr></thead><tbody>
+              {losers.map(({ quote, instrument }) => <tr key={quote.symbolToken}><td><strong>{instrument?.symbol ?? quote.tradingSymbol}</strong><span className="symbol">{instrument?.exchange ?? ""}</span></td><td className="price">{money.format(quote.ltp)}</td><td className="negative">{pct.format(changePercent(quote) ?? 0)}%</td></tr>)}
+            </tbody></table></div> : <p className="notice">No negative movers in this scan.</p>}
+          </section>
+        </div>
       )}
       <p className="market-disclaimer">Data source: authenticated Angel One SmartAPI. Freshness labels are estimates, not exchange status guarantees. Quote snapshots are REST responses, not continuous streaming. Contract support depends on Angel One API access. Research only; no order placement.</p>
     </section>
