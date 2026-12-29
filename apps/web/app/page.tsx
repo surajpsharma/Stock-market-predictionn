@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import MarketWatch from "./market-watch";
+import MarketScanner from "./market-scanner";
 import InstrumentExplorer from "./instrument-explorer";
 import AngelOneMarketData from "./angel-one-market-data";
 
@@ -19,7 +20,7 @@ function getSupabase() {
 }
 
 const modules = [
-  ["01", "Market scanner", "NSE / BSE watchlists, indices and market breadth", "Market feed added"],
+  ["01", "Market scanner", "Searchable Angel One contract scanner with read-only quote snapshots", "Read-only scan"],
   ["02", "News intelligence", "Company news, disclosures and verified catalysts", "Coming next"],
   ["03", "Options research", "Long CE / PE research with lot-aware risk sizing", "Paper only"],
   ["04", "ML intelligence", "Walk-forward evaluated models and probability estimates", "No trained model yet"],
@@ -176,6 +177,7 @@ export default function Home() {
           </section>
           <InstrumentExplorer />
           <MarketWatch />
+          <MarketScanner />
           <AngelOneMarketData />
           <div className="grid">
             {modules.map(([number, title, description, status]) => (
