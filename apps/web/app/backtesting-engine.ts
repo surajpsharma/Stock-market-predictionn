@@ -185,6 +185,7 @@ export function runHistoricalBacktest(
 
 export type MonteCarloReport = {
   simulations: number;
+  riskPercent: number;
   tradesPerPath: number;
   medianEndingEquity: number;
   fifthPercentileEquity: number;
@@ -252,7 +253,7 @@ export function runMonteCarlo(
     return sorted[lower] * (1 - fraction) + sorted[upper] * fraction;
   };
   return {
-    simulations, tradesPerPath: report.trades.length,
+    simulations, riskPercent, tradesPerPath: report.trades.length,
     medianEndingEquity: percentile(endings, 0.5),
     fifthPercentileEquity: percentile(endings, 0.05),
     ninetyFifthPercentileEquity: percentile(endings, 0.95),
