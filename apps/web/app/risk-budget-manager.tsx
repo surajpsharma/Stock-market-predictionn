@@ -57,7 +57,7 @@ export default function RiskBudgetManager({ rows }: Props) {
   return (
     <section className="scanner-results" aria-label="Risk and budget manager">
       <h3>Risk Manager + Budget Manager · Paper only</h3>
-      <p className="notice">Enter your own simulation settings. Nothing is saved or sent to Angel One. Watch setups are always blocked from sizing.</p>
+      <p className="notice">Enter your own simulation settings. Nothing is saved or sent to Angel One. Watch setups are always blocked. Multiple displayed setups reserve the daily risk budget sequentially in table order.</p>
       <div className="scanner-filters">
         <label>Virtual capital (₹)<input type="number" min="1" step="100" value={capital} onChange={(event) => setCapital(event.target.value)} placeholder="Enter capital" /></label>
         <label>Risk per trade (%)<input type="number" min="0.1" max="5" step="0.1" value={riskPercent} onChange={(event) => setRiskPercent(event.target.value)} /></label>
