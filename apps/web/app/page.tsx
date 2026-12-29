@@ -6,6 +6,7 @@ import MarketWatch from "./market-watch";
 import MarketScanner from "./market-scanner";
 import InstrumentExplorer from "./instrument-explorer";
 import AngelOneMarketData from "./angel-one-market-data";
+import PaperPortfolio from "./paper-portfolio";
 
 type View = "overview" | "scanner" | "instruments" | "charts" | "research" | "paper" | "backtesting";
 type AuthView = "login" | "signup";
@@ -251,13 +252,7 @@ export default function Home() {
                 </section>
               )}
 
-              {activeView === "paper" && (
-                <section className="feature-placeholder">
-                  <span className="placeholder-icon">▣</span><p className="eyebrow">SIMULATION MODULE · NOT YET ENABLED</p><h2>Virtual portfolio workspace</h2>
-                  <p>This module will track virtual cash, simulated positions, entry/exit prices, brokerage assumptions, realized and unrealized P&L. It will never transmit orders to Angel One.</p>
-                  <div className="placeholder-list"><span>01 · Virtual balance and positions</span><span>02 · Trade journal and charges</span><span>03 · Daily and cumulative performance</span></div>
-                </section>
-              )}
+              {activeView === "paper" && <PaperPortfolio />}
 
               {activeView === "backtesting" && (
                 <section className="feature-placeholder">
