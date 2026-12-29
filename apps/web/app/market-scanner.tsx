@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 type Instrument = {
@@ -21,6 +21,32 @@ function client() {
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
 const pct = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 
+type Freshness = { label: string; detail: string; tone: "fresh" | "stale" | "closed" | "unknown" };
+
+function parseFeedTime(value?: string): number | null {
+  if (!value) return null;
+  const match = /^(\\d{1,2})-([A-Za-z]{3})-(\\d{4}) (\\d{2}):(\\d{2}):(\\d{2})$/.exec(value.trim());
+  if (!match) return null;
+  const months: Record<string, number> = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
+  const month = months[match[2]];
+  if (month === undefined) return null;
+  return Date.UTC(Number(match[3]), month, Number(match[1]), Number(match[4]) - 5, Number(match[5]) - 30, Number(match[6]));
+}
+
+function quoteFreshness(value?: string, now = Date.now()): Freshness {
+  const timestamp = parseFeedTime(value);
+  if (timestamp === null) return { label: "Timestamp unavailable", detail: "Cannot verify quote freshness.", tone: "unknown" };
+  const ageMs = now - timestamp;
+  if (ageMs < -120_000) return { label: "Timestamp in future", detail: "Check the broker feed clock before using this quote.", tone: "unknown" };
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  const minuteOfDay = Number(part("hour")) * 60 + Number(part("minute"));
+  const inSession = ["Mon", "Tue", "Wed", "Thu", "Fri"].includes(part("weekday")) && minuteOfDay >= 555 && minuteOfDay <= 930;
+  if (!inSession) return { label: "Outside regular session", detail: "Not a live regular-session intraday quote. Exchange holidays are not checked.", tone: "closed" };
+  if (ageMs > 300_000) return { label: "Stale quote", detail: Math.floor(ageMs / 60_000) + " minutes old; do not treat as current.", tone: "stale" };
+  return { label: "Recent quote", detail: "Within the 5-minute freshness window; still a REST snapshot.", tone: "fresh" };
+}
+
 export default function MarketScanner() {
   const [query, setQuery] = useState("RELIANCE");
   const [exchange, setExchange] = useState("NSE");
@@ -31,6 +57,11 @@ export default function MarketScanner() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
+  const [clock, setClock] = useState(Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   async function search() {
     setBusy(true); setError(""); setInfo(""); setQuotes([]); setSelected([]);
@@ -107,11 +138,13 @@ export default function MarketScanner() {
         </>
       )}
       {quotes.length > 0 && (
-        <div className="scanner-results"><h3>Quote scan results · highest change first</h3><div className="market-table-wrap"><table className="market-table"><thead><tr><th>Instrument</th><th>LTP</th><th>Change</th><th>Change %</th><th>Feed timestamp</th></tr></thead><tbody>
-          {rows.map(({ quote, instrument }) => { const change = quote.netChange ?? (quote.close !== undefined ? quote.ltp - quote.close : null); const changePercent = quote.percentChange ?? (quote.close ? (quote.ltp - quote.close) / quote.close * 100 : null); return <tr key={quote.symbolToken}><td><strong>{instrument?.symbol ?? quote.tradingSymbol}</strong><span className="symbol">{instrument?.exchange ?? ""} · {instrument?.segment ?? ""}</span></td><td className="price">{money.format(quote.ltp)}</td><td className={change !== null && change >= 0 ? "positive" : "negative"}>{change === null ? "—" : `${change >= 0 ? "+" : ""}${pct.format(change)}`}</td><td className={changePercent !== null && changePercent >= 0 ? "positive" : "negative"}>{changePercent === null ? "—" : `${changePercent >= 0 ? "+" : ""}${pct.format(changePercent)}%`}</td><td className="data-time">{quote.exchFeedTime ?? "Unavailable"}</td></tr>; })}
+        <div className="scanner-results"><h3>Quote scan results · highest change first</h3>
+          <p className="notice">Freshness is estimated from the exchange feed timestamp and India regular-session hours (09:15–15:30, Monday–Friday). Exchange holidays are not checked.</p>
+          <div className="market-table-wrap"><table className="market-table"><thead><tr><th>Instrument</th><th>LTP</th><th>Change</th><th>Change %</th><th>Feed timestamp</th><th>Freshness</th></tr></thead><tbody>
+          {rows.map(({ quote, instrument }) => { const change = quote.netChange ?? (quote.close !== undefined ? quote.ltp - quote.close : null); const changePercent = quote.percentChange ?? (quote.close ? (quote.ltp - quote.close) / quote.close * 100 : null); const freshness = quoteFreshness(quote.exchFeedTime, clock); return <tr key={quote.symbolToken}><td><strong>{instrument?.symbol ?? quote.tradingSymbol}</strong><span className="symbol">{instrument?.exchange ?? ""} · {instrument?.segment ?? ""}</span></td><td className="price">{money.format(quote.ltp)}</td><td className={change !== null && change >= 0 ? "positive" : "negative"}>{change === null ? "—" : (change >= 0 ? "+" : "") + pct.format(change)}</td><td className={changePercent !== null && changePercent >= 0 ? "positive" : "negative"}>{changePercent === null ? "—" : (changePercent >= 0 ? "+" : "") + pct.format(changePercent) + "%"}</td><td className="data-time">{quote.exchFeedTime ?? "Unavailable"}</td><td><span className={"scanner-freshness " + freshness.tone}>{freshness.label}</span><span className="symbol">{freshness.detail}</span></td></tr>; })}
         </tbody></table></div></div>
       )}
-      <p className="market-disclaimer">Data source: authenticated Angel One SmartAPI. Quote snapshots can be delayed or stale, especially outside market hours. Contract support depends on Angel One API access. Research only; no order placement.</p>
+      <p className="market-disclaimer">Data source: authenticated Angel One SmartAPI. Freshness labels are estimates, not exchange status guarantees. Quote snapshots are REST responses, not continuous streaming. Contract support depends on Angel One API access. Research only; no order placement.</p>
     </section>
   );
 }
