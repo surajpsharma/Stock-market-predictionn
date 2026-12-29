@@ -62,11 +62,14 @@ export default function PaperPortfolio() {
     const invested = open.reduce((sum, trade) => sum + trade.entryPrice * trade.quantity, 0);
     const unrealized = open.reduce((sum, trade) => sum + (trade.markPrice - trade.entryPrice) * trade.quantity, 0);
     const realized = closed.reduce((sum, trade) => sum + ((trade.exitPrice ?? trade.entryPrice) - trade.entryPrice) * trade.quantity, 0);
+    const stopAlerts = open.filter((trade) => trade.markPrice <= trade.stopLoss).length;
+    const targetAlerts = open.filter((trade) => trade.markPrice >= trade.targetPrice).length;
     return {
-      validCapital: Number.isFinite(virtualCapital) && virtualCapital >= 0,
+      validCapital: Number.isFinite(virtualCapital) && virtualCapital > 0,
       virtualCapital, openCount: open.length, closedCount: closed.length, invested,
-      available: virtualCapital - invested, unrealized, realized,
-      equity: virtualCapital + realized + unrealized,
+      // Realized P&L changes the cash balance after a paper position is closed.
+      available: virtualCapital + realized - invested, unrealized, realized,
+      equity: virtualCapital + realized + unrealized, stopAlerts, targetAlerts,
     };
   }, [capital, trades]);
 
@@ -117,7 +120,7 @@ export default function PaperPortfolio() {
       <h2>Paper Portfolio Simulator</h2>
       <p className="notice">Simulation only. Prices are entered manually; this module does not fetch live LTP, save to a server, or send orders to Angel One. Data is stored in this browser only.</p>
       <div className="scanner-filters">
-        <label>Virtual starting capital (₹)<input type="number" min="0" step="1000" value={capital} onChange={(event) => setCapital(event.target.value)} /></label>
+        <label>Virtual starting capital (₹)<input type="number" min="1" step="1000" value={capital} onChange={(event) => setCapital(event.target.value)} /></label>
       </div>
       <div className="scanner-movers-grid">
         <div className="scanner-mover"><span>Available virtual cash</span><strong>{summary.validCapital ? money.format(summary.available) : "Invalid capital"}</strong></div>
@@ -126,6 +129,8 @@ export default function PaperPortfolio() {
         <div className="scanner-mover"><span>Realized P&amp;L</span><strong className={summary.realized >= 0 ? "positive" : "negative"}>{money.format(summary.realized)}</strong></div>
         <div className="scanner-mover"><span>Portfolio equity</span><strong>{summary.validCapital ? money.format(summary.equity) : "—"}</strong></div>
         <div className="scanner-mover"><span>Closed positions</span><strong>{summary.closedCount}</strong></div>
+        <div className="scanner-mover"><span>Stop-loss alerts</span><strong className={summary.stopAlerts ? "negative" : ""}>{summary.stopAlerts}</strong></div>
+        <div className="scanner-mover"><span>Target alerts</span><strong className={summary.targetAlerts ? "positive" : ""}>{summary.targetAlerts}</strong></div>
       </div>
       <h3>Open a virtual position</h3>
       <div className="scanner-filters">
@@ -137,6 +142,9 @@ export default function PaperPortfolio() {
       </div>
       <button className="primary-button" type="button" onClick={addTrade}>Open paper position</button>
       {message && <p className="notice" role="status">{message}</p>}
+      <h3>Exit monitor</h3>
+      <p className="symbol">Stop-loss and target levels are checked against each manually updated mark price. Alerts never close a position automatically.</p>
+      {summary.stopAlerts + summary.targetAlerts > 0 && <p className="notice" role="alert">{summary.stopAlerts} stop-loss level alert(s) and {summary.targetAlerts} target level alert(s) need your review.</p>}
       <h3>Trade book</h3>
       {trades.length === 0 ? <p className="notice">No paper trades yet. Add a virtual position above to start the journal.</p> : (
         <div className="market-table-wrap">
@@ -159,7 +167,7 @@ export default function PaperPortfolio() {
         </div>
       )}
       <div className="scanner-actions"><button className="secondary-button" type="button" onClick={clearHistory} disabled={trades.length === 0}>Clear paper history</button></div>
-      <p className="symbol">P&amp;L excludes brokerage, taxes, slippage, dividends and corporate actions. Stop/target labels are alerts only; positions do not auto-close. Refresh and browser data clearing may affect this local journal.</p>
+      <p className="symbol">P&amp;L excludes brokerage, taxes, slippage, dividends and corporate actions. Stop/target alerts require manual mark updates; positions do not auto-close. Refresh and browser data clearing may affect this local journal.</p>
     </section>
   );
 }
