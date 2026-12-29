@@ -341,3 +341,9 @@ footer { margin-top: auto; padding-top: 55px; color: #65758b; font-size: 9px; le
   background: transparent;
   color: inherit;
 }
+
+.news-list { display: grid; gap: 12px; margin-top: 18px; }
+.news-item { border: 1px solid var(--line); border-radius: 12px; padding: 16px; background: rgba(255,255,255,.018); }
+.news-item h3 { margin: 9px 0 0; font-size: 15px; line-height: 1.55; }
+.news-item h3 a { color: #edf4ff; text-decoration: none; }
+.news-item h3 a:hover { color: var(--mint); text-decoration: underline; }
