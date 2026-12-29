@@ -43,7 +43,7 @@ export default function ResearchNews() {
       {result && <>
         <div className="scanner-actions"><strong>{result.count} headlines for {result.symbol}</strong><span className="symbol">Source: {result.source} · Fetched {dateLabel(result.fetchedAt)}</span></div>
         {result.items.length ? <div className="news-list">
-          {result.items.map((item, index) => <article className="news-item" key={item.url}>
+          {result.items.map((item) => <article className="news-item" key={item.url}>
             <div className="scanner-actions"><span className="eyebrow">{item.source}</span><span className="symbol">{dateLabel(item.publishedAt)}</span></div>
             <h3><a href={item.url} target="_blank" rel="noopener noreferrer">{item.title}</a></h3>
           </article>)}
