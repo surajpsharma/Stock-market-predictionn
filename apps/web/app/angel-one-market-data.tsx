@@ -46,7 +46,6 @@ export default function AngelOneMarketData({ onReconnect }: { onReconnect: () =>
   const [candles, setCandles] = useState<Candle[]>([]);
   const [interval, setInterval] = useState(intervals[2]);
   const [fetchedAt, setFetchedAt] = useState("");
-  const [quote, setQuote] = useState<unknown>(null);
 
   async function loadCandles(selected = interval) {
     setBusy(true);
@@ -77,25 +76,6 @@ export default function AngelOneMarketData({ onReconnect }: { onReconnect: () =>
       setMessage(error instanceof Error ? error.message : "Could not fetch historical candles.");
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function loadQuote() {
-    try {
-      const { data, error } = await getSupabase().auth.getSession();
-      if (error || !data.session?.access_token) throw new Error("Please sign in again.");
-      const response = await fetch("/api/angel-one/market-data", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "quote", mode: "FULL", exchangeTokens: { NSE: ["99926000"] } }),
-        cache: "no-store",
-      });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Quote request failed.");
-      setQuote(payload.data);
-      setMessage("Latest available Angel One quote snapshot received.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not fetch quote.");
     }
   }
 
@@ -156,7 +136,6 @@ export default function AngelOneMarketData({ onReconnect }: { onReconnect: () =>
       {latest && <div className="candle-details"><span>O <b>{price(latest.open)}</b></span><span>H <b>{price(latest.high)}</b></span><span>L <b>{price(latest.low)}</b></span><span>C <b>{price(latest.close)}</b></span><span>VOL <b>{price(latest.volume)}</b></span></div>}
       {message && <div className="notice" role="status">{message}{message.toLowerCase().includes("not connected") && <button className="outline-btn" type="button" onClick={onReconnect}>Reconnect Angel One</button>}</div>}
       {fetchedAt && <p className="chart-footnote">Fetched {new Date(fetchedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} · Historical data, not a streaming feed.</p>}
-      <details className="quote-details"><summary>Advanced · Test latest quote snapshot</summary><button className="refresh-btn" type="button" onClick={() => void loadQuote()}>Fetch quote snapshot</button>{quote !== null && <pre className="angel-data-result">{JSON.stringify(quote, null, 2)}</pre>}</details>
       <p className="chart-footnote">Paper trading only. This chart does not place orders or generate guaranteed trading signals.</p>
     </section>
   );

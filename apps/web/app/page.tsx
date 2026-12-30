@@ -30,7 +30,7 @@ const navigation: { id: View; label: string; icon: string; group: string }[] = [
   { id: "scanner", label: "Market scanner", icon: "⌕", group: "MARKETS" },
   { id: "instruments", label: "Instrument explorer", icon: "▤", group: "MARKETS" },
   { id: "charts", label: "Charts & candles", icon: "⌁", group: "MARKETS" },
-  { id: "research", label: "AI research", icon: "✳", group: "INTELLIGENCE" },
+  { id: "research", label: "News & filings", icon: "✳", group: "INTELLIGENCE" },
   { id: "paper", label: "Paper portfolio", icon: "▣", group: "SIMULATION" },
   { id: "backtesting", label: "Backtesting lab", icon: "◷", group: "SIMULATION" },
 ];
@@ -41,7 +41,7 @@ const pageCopy: Record<View, { eyebrow: string; title: string; description: stri
   scanner: { eyebrow: "DISCOVER OPPORTUNITIES", title: "Market scanner", description: "Search contracts and inspect quote snapshots. Movers are shown only when freshness checks pass." },
   instruments: { eyebrow: "CONTRACT MASTER", title: "Instrument explorer", description: "Find supported equities, indices, futures and options from the synced Angel One instrument master." },
   charts: { eyebrow: "PRICE HISTORY", title: "Charts & candle data", description: "Explore NIFTY 50 historical candlesticks across intraday and daily timeframes, sourced directly from Angel One." },
-  research: { eyebrow: "INTELLIGENCE WORKSPACE", title: "AI research", description: "Research tools will be enabled only when their source data, methodology and limitations are visible." },
+  research: { eyebrow: "INTELLIGENCE WORKSPACE", title: "News & filings", description: "News headlines aur NSE filings, apne original source links ke saath." },
   paper: { eyebrow: "SIMULATION ONLY", title: "Paper portfolio", description: "A virtual trading workspace. No real orders or broker execution." },
   backtesting: { eyebrow: "STRATEGY VALIDATION", title: "Backtesting lab", description: "Test strategies on historical data with costs, drawdown and out-of-sample evaluation." },
 };
@@ -228,20 +228,7 @@ export default function Home() {
 
               {activeView === "overview" && (
                 <>
-                  <div className="overview-intro-grid">
-                    <div className="overview-callout"><span className="callout-label">YOUR WORKSPACE</span><h2>Stay informed.<br /><em>Stay disciplined.</em></h2><p>Monitor verified market snapshots, discover contracts and move into research without mixing simulated trades with real broker activity.</p></div>
-                    <div className="overview-quickstats">
-                      <div className="quickstat"><span>DATA CONNECTION</span><strong>{angelProfile ? "Verified" : "Not verified"}</strong><small>Angel One · read only</small></div>
-                      <div className="quickstat"><span>EXECUTION MODE</span><strong>Paper only</strong><small>Real orders disabled</small></div>
-                      <div className="quickstat"><span>RESEARCH STATUS</span><strong>In progress</strong><small>Signals not enabled</small></div>
-                    </div>
-                  </div>
                   <MarketWatch />
-                  <div className="overview-bottom-grid">
-                    <button className="launch-card" onClick={() => setActiveView("scanner")}><span>⌕</span><strong>Open market scanner</strong><small>Search and scan up to 50 selected contracts</small><b>Explore →</b></button>
-                    <button className="launch-card" onClick={() => setActiveView("instruments")}><span>▤</span><strong>Explore instruments</strong><small>Find equities, futures and options contracts</small><b>Explore →</b></button>
-                    <button className="launch-card" onClick={() => setActiveView("charts")}><span>⌁</span><strong>Chart data lab</strong><small>Inspect historical candle API responses</small><b>Explore →</b></button>
-                  </div>
                 </>
               )}
 
