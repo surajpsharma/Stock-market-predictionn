@@ -56,10 +56,10 @@ async function findStock(name: string): Promise<Instrument> {
   return found;
 }
 
-/** Long CE for a BUY view, long PE for a SELL view. Options are never sold. */
-async function planOption(row: Row): Promise<OptionPlan> {
+/** Long CE for the upside, long PE for the downside. Options are never sold. */
+async function planOption(row: Row, kind: "CE" | "PE"): Promise<OptionPlan> {
   const spot = row.result!.lastClose;
-  const params = new URLSearchParams({ q: row.name, exchange: "NFO", segment: "options", optionType: row.result!.verdict === "BUY" ? "CE" : "PE", near: String(spot) });
+  const params = new URLSearchParams({ q: row.name, exchange: "NFO", segment: "options", optionType: kind, near: String(spot) });
   const response = await fetch(`/api/instruments?${params}`);
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || "Option contracts nahi mile.");
@@ -115,7 +115,7 @@ export default function AnalyzePanel({ onConnect }: { onConnect: () => void }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  const [option, setOption] = useState<{ name: string; plan?: OptionPlan; error?: string; loading?: boolean } | null>(null);
+  const [option, setOption] = useState<{ name: string; kind: "CE" | "PE"; plan?: OptionPlan; error?: string; loading?: boolean } | null>(null);
   const stop = useRef(false);
 
   const mode: Mode = tab === "delivery" ? "delivery" : "intraday";
@@ -130,34 +130,45 @@ export default function AnalyzePanel({ onConnect }: { onConnect: () => void }) {
     const names = [...new Set(symbols.toUpperCase().split(/[,\s]+/).map((v) => v.replace(/-EQ$/, "")).filter(Boolean))].slice(0, 50);
     if (!names.length) { setStatus("Kam se kam ek symbol likhein."); return; }
     stop.current = false; setBusy(true); setRows([]); setSelected(null); setOption(null);
-    let failures = 0, done = 0;
+    let done = 0, streak = 0;
+    const failed: string[] = [];
+    const one = async (name: string): Promise<Row> => {
+      try {
+        const instrument = await findStock(name);
+        const candles = await fetchCandles(instrument, mode === "intraday" ? "FIVE_MINUTE" : "ONE_DAY", mode === "intraday" ? 60 : 1500);
+        const result = analyze(candles, mode);
+        const live = mode === "delivery" || Date.now() - Date.parse(result.lastTime) < 11 * 60000;
+        return { name, instrument, candles, result, live };
+      } catch (reason) {
+        return { name, error: reason instanceof Error ? reason.message : "Analysis fail." };
+      }
+    };
     for (const name of names) {
       if (stop.current) break;
       setStatus(`Analyze ho raha hai: ${name} (${done + 1}/${names.length})`);
-      let row: Row;
-      try {
-        const instrument = await findStock(name);
-        const candles = await fetchCandles(instrument, mode === "intraday" ? "FIVE_MINUTE" : "ONE_DAY", mode === "intraday" ? 90 : 1500);
-        const result = analyze(candles, mode);
-        const live = mode === "delivery" || Date.now() - Date.parse(result.lastTime) < 11 * 60000;
-        row = { name, instrument, candles, result, live };
-        failures = 0;
-      } catch (reason) {
-        row = { name, error: reason instanceof Error ? reason.message : "Analysis fail." };
-        failures += 1;
-      }
+      const row = await one(name);
       done += 1;
       setRows((current) => [...current, row]);
-      if (failures >= 3) { setStatus(`Ruk gaya: ${row.error}`); setBusy(false); return; }
+      if (row.error) { failed.push(name); streak += 1; } else streak = 0;
+      if (streak >= 5) { setStatus(`Ruk gaya: ${row.error}`); setBusy(false); return; }
     }
-    setStatus(`${done} stocks analyze hue.`);
+    let stillFailed = failed.length;
+    for (const name of failed) {
+      if (stop.current) break;
+      setStatus(`Dobara koshish: ${name}`);
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      const row = await one(name);
+      if (!row.error) stillFailed -= 1;
+      setRows((current) => current.map((r) => (r.name === name ? row : r)));
+    }
+    setStatus(`${done - stillFailed} analyze hue${stillFailed ? `, ${stillFailed} ka data nahi mila` : ""}.`);
     setBusy(false);
   }
 
-  async function loadOption(row: Row) {
-    setOption({ name: row.name, loading: true });
-    try { setOption({ name: row.name, plan: await planOption(row) }); }
-    catch (reason) { setOption({ name: row.name, error: reason instanceof Error ? reason.message : "Option plan nahi bana." }); }
+  async function loadOption(row: Row, kind: "CE" | "PE") {
+    setOption({ name: row.name, kind, loading: true });
+    try { setOption({ name: row.name, kind, plan: await planOption(row, kind) }); }
+    catch (reason) { setOption({ name: row.name, kind, error: reason instanceof Error ? reason.message : "Option plan nahi bana." }); }
   }
 
   const rank = (r: Row) => (r.result && r.result.verdict !== "WAIT" && r.live ? 1 + Math.max(-0.9, r.result.history?.averageR ?? 0) : r.result ? -2 : -3);
@@ -170,7 +181,7 @@ export default function AnalyzePanel({ onConnect }: { onConnect: () => void }) {
       <div className="auth-tabs">
         {(["intraday", "delivery", "fno"] as const).map((t) => <button key={t} type="button" className={tab === t ? "tab active" : "tab"} onClick={() => switchTab(t)} disabled={busy}>{t === "fno" ? "F&O" : t === "intraday" ? "Intraday" : "Delivery"}</button>)}
       </div>
-      <p className="notice">{tab === "delivery" ? "Daily candles. Sirf BUY, hold max 20 trading din." : tab === "intraday" ? "5-minute candles. BUY ya SELL, 15:15 tak exit." : "Underlying ka 5-minute signal; BUY par CE, SELL par PE (sirf option kharidna). F&O mein poora premium doobne ka risk hai."}</p>
+      <p className="notice">{tab === "delivery" ? "Daily candles. Sirf BUY, hold max 20 trading din." : tab === "intraday" ? "5-minute candles. BUY ya SELL, 15:15 tak exit." : "Underlying ka 5-minute signal; upar ke liye CE, neeche ke liye PE (sirf option kharidna). F&O mein poora premium doobne ka risk hai."}</p>
       <div className="scanner-filters">
         <label>Stocks (max 50)<input value={symbols} onChange={(e) => setSymbols(e.target.value)} /></label>
         <label>Virtual capital (₹)<input type="number" min="1000" value={capital} onChange={(e) => setCapital(e.target.value)} /></label>
@@ -202,9 +213,16 @@ export default function AnalyzePanel({ onConnect }: { onConnect: () => void }) {
         <Chart row={current} />
         <ul>{current.result!.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
         {current.result!.verdict !== "WAIT" && current.live && <p className="notice"><strong>Exit:</strong> stop-loss ya target jo pehle lage. {mode === "intraday" ? "Warna 15:15 par nikal jayein." : "Warna 20 trading din baad nikal jayein."} Entry level se price door ja chuka ho to trade chhod dein.</p>}
-        {tab === "fno" && current.result!.verdict !== "WAIT" && current.live && <button type="button" className="submit-btn" onClick={() => loadOption(current)} disabled={busy || option?.loading}>{option?.loading ? "Contract dhoondh rahe hain…" : "Option contract dekhein"}</button>}
+        {mode === "intraday" && current.live && current.result!.verdict === "WAIT" && !current.result!.entryClosed && <div className="notice">
+          <strong>Upar:</strong> 5-min candle {money.format(current.result!.watch.above)} ke upar band ho to {tab === "fno" ? "CE" : "BUY"} side dekhein.<br />
+          <strong>Neeche:</strong> {money.format(current.result!.watch.below)} ke neeche band ho to {tab === "fno" ? "PE" : "SELL"} side dekhein.<br />
+          <span className="symbol">Ye sirf level hain, abhi entry nahi. Level tootne par dobara Analyze karein.</span>
+        </div>}
+        {tab === "fno" && (["CE", "PE"] as const).map((kind) => <button key={kind} type="button" className="submit-btn" onClick={() => loadOption(current, kind)} disabled={busy || option?.loading}>{option?.loading && option.kind === kind ? "Dhoondh rahe hain…" : kind === "CE" ? "CE (upar) dekhein" : "PE (neeche) dekhein"}</button>)}
         {option?.name === current.name && option.error && <p className="notice error">{option.error}</p>}
         {option?.name === current.name && option.plan && <div className="notice">
+          {current.result!.verdict !== (option.kind === "CE" ? "BUY" : "SELL") || !current.live || current.result!.entryClosed
+            ? <><span className="negative">Abhi {option.kind} ka signal nahi hai, ye sirf jaankari ke liye hai.</span><br /></> : null}
           <strong>{option.plan.contract}</strong> · expiry {option.plan.expiry} · lot {option.plan.lot}<br />
           Premium entry {money.format(option.plan.entry)} · SL {money.format(option.plan.stop)} · Target {money.format(option.plan.target)}<br />
           1 lot capital {money.format(option.plan.capital)} · SL par loss {money.format(option.plan.maxLoss)} (gap par zyada ho sakta hai)<br />

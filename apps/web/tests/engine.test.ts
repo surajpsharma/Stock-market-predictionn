@@ -62,3 +62,13 @@ test("Angel One access is closed unless the email is listed", () => {
   assert.equal(isAngelOwner("A@X.com", "a@x.com"), true);
   assert.equal(isAngelOwner("b@x.com", "a@x.com"), false);
 });
+
+test("both directions get a watch level and late intraday entries are closed", () => {
+  const make = (start: number) => wave.slice(0, 80).map((close, i) => ({
+    timestamp: new Date(start + i * 300000).toISOString(), open: close, high: close + 1, low: close - 1, close, volume: 1000,
+  }));
+  const late = analyze(make(Date.parse("2026-12-30T15:00:00+05:30") - 79 * 300000), "intraday");
+  assert.equal(late.verdict, "WAIT");
+  assert.equal(late.entryClosed, true);
+  assert.ok(late.watch.above > late.watch.below);
+});

@@ -159,6 +159,8 @@ export type Verdict = "BUY" | "SELL" | "WAIT";
 export type Analysis = {
   verdict: Verdict; signalSide: Side | null; reasons: string[]; levels: Levels | null;
   history: History | null; lastClose: number; lastTime: string;
+  /** Breakout levels to watch in either direction, and whether the intraday entry window has closed. */
+  watch: { above: number; below: number }; entryClosed: boolean;
 };
 
 export function analyze(candles: Candle[], mode: Mode): Analysis {
@@ -171,11 +173,18 @@ export function analyze(candles: Candle[], mode: Mode): Analysis {
   const s = buildSeries(candles);
   const i = candles.length - 1;
   const signal = signalAt(candles, s, i, mode);
-  const base = { lastClose: candles[i].close, lastTime: candles[i].timestamp };
+  const recent = candles.slice(-20);
+  const base = {
+    lastClose: candles[i].close, lastTime: candles[i].timestamp,
+    watch: { above: Math.max(...recent.map((c) => c.high)), below: Math.min(...recent.map((c) => c.low)) },
+    entryClosed: mode === "intraday" && s.bars[i].minute > 885,
+  };
   if (!signal) {
     const trend = s.ema20[i] > s.ema50[i] ? "upar" : "neeche";
     return { ...base, verdict: "WAIT", signalSide: null, levels: null, history: null,
-      reasons: [`Abhi koi naya entry trigger nahi. Trend ${trend}, RSI ${s.rsi[i].toFixed(0)}.`] };
+      reasons: [base.entryClosed
+        ? "2:45 PM ke baad naya intraday entry nahi diya jata. Kal 9:30 ke baad Analyze karein."
+        : `Abhi koi naya entry trigger nahi. Trend ${trend}, RSI ${s.rsi[i].toFixed(0)}.`] };
   }
   const history = replayHistory(candles, s, mode, signal.side);
   const reasons = [...signal.reasons];

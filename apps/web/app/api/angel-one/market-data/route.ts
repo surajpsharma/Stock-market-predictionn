@@ -158,19 +158,29 @@ export async function POST(request: NextRequest) {
       const daySpan = Math.ceil((toDate.getTime() - fromDate.getTime()) / 86400000);
       if (daySpan > INTERVAL_MAX_DAYS[interval]) return jsonError(`This interval allows at most ${INTERVAL_MAX_DAYS[interval]} days per request.`, 400);
       if (toDate.getTime() > Date.now() + 60_000) return jsonError("The end date cannot be in the future.", 400);
-      await pace("candles", 1800);
-      const response = await fetch(CANDLE_URL, {
-        method: "POST", headers,
-        body: JSON.stringify({
-          exchange, symboltoken: token, interval,
-          fromdate: input.fromDate, todate: input.toDate,
-        }),
-        cache: "no-store", signal: AbortSignal.timeout(20000),
-      });
-      const payload: unknown = await response.json().catch(() => null);
-      if (!response.ok || !payload || typeof payload !== "object" || (payload as Record<string, unknown>).status !== true) {
-        return jsonError("Angel One historical data request failed. Check the token, date range and broker API access.", 502);
+      // Angel One rejects bursts of historical requests, so retry twice with a longer gap.
+      let payload: unknown = null;
+      let failure = "";
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await pace("candles", 1800);
+        const response = await fetch(CANDLE_URL, {
+          method: "POST", headers,
+          body: JSON.stringify({
+            exchange, symboltoken: token, interval,
+            fromdate: input.fromDate, todate: input.toDate,
+          }),
+          cache: "no-store", signal: AbortSignal.timeout(20000),
+        });
+        const text = await response.text();
+        try { payload = JSON.parse(text); } catch { payload = null; }
+        const body = (payload ?? {}) as Record<string, unknown>;
+        if (response.ok && body.status === true) { failure = ""; break; }
+        const reason = typeof body.message === "string" ? body.message : text;
+        failure = `HTTP ${response.status} ${String(body.errorcode ?? "")} ${reason}`.replace(/\s+/g, " ").trim().slice(0, 160);
+        console.warn("Angel One candle request failed:", exchange, token, failure);
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 2500 * (attempt + 1)));
       }
+      if (failure) return jsonError(`Angel One historical data request failed (${failure}).`, 502);
       const rows = (payload as Record<string, unknown>).data;
       if (!Array.isArray(rows)) return jsonError("Angel One returned an invalid candle response.", 502);
       const candles = rows.map((row: unknown) => {
