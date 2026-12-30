@@ -1,60 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { analyze, buildSeries, quantityFor, RULES, type Analysis, type Candle, type Mode } from "./analysis-engine";
+import { fetchCandles, findStock, istStamp, money, NIFTY_STOCKS, type Instrument } from "./trader/data";
 
 type Tab = "intraday" | "delivery" | "fno";
-type Instrument = { exchange: string; symbol: string; name: string | null; symbol_token: string; lot_size: number; expiry_date: string | null; strike_price: number | null };
 type Row = { name: string; instrument?: Instrument; result?: Analysis; candles?: Candle[]; live?: boolean; error?: string };
 type OptionPlan = { contract: string; expiry: string; strike: number; lot: number; entry: number; stop: number; target: number; capital: number; maxLoss: number; asOf: string };
 
-const NIFTY_STOCKS = "RELIANCE, HDFCBANK, ICICIBANK, INFY, TCS, SBIN, BHARTIARTL, ITC, LT, AXISBANK, KOTAKBANK, HINDUNILVR, BAJFINANCE, MARUTI, SUNPHARMA, TITAN, ASIANPAINT, ULTRACEMCO, NTPC, POWERGRID";
-const INDICES: Record<string, string> = { NIFTY: "99926000", BANKNIFTY: "99926009" };
-const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
 const when = (value: string) => new Date(value).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" });
-
-let supabase: SupabaseClient | null = null;
-function client() {
-  supabase ??= createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
-  return supabase;
-}
-
-function istStamp(date: Date) {
-  return date.toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }).slice(0, 16);
-}
-
-async function fetchCandles(instrument: Instrument, interval: "FIVE_MINUTE" | "ONE_DAY", days: number): Promise<Candle[]> {
-  const { data } = await client().auth.getSession();
-  if (!data.session) throw new Error("Dobara sign in karein.");
-  const now = new Date();
-  const response = await fetch("/api/angel-one/market-data", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ action: "candles", exchange: instrument.exchange, symbolToken: instrument.symbol_token, interval,
-      fromDate: istStamp(new Date(now.getTime() - days * 86400000)), toDate: istStamp(now) }),
-    cache: "no-store",
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Candle data nahi mila.");
-  const candles = (result.candles ?? []) as Candle[];
-  // Drop the candle that is still forming.
-  if (interval === "FIVE_MINUTE") return candles.filter((c) => Date.parse(c.timestamp) + 300000 <= now.getTime());
-  const today = istStamp(now).slice(0, 10);
-  const closed = istStamp(now).slice(11) >= "15:30";
-  return candles.filter((c) => closed || c.timestamp.slice(0, 10) !== today);
-}
-
-async function findStock(name: string): Promise<Instrument> {
-  if (INDICES[name]) return { exchange: "NSE", symbol: name, name, symbol_token: INDICES[name], lot_size: 1, expiry_date: null, strike_price: null };
-  const params = new URLSearchParams({ q: name, exchange: "NSE", segment: "equity", limit: "50" });
-  const response = await fetch(`/api/instruments?${params}`);
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Instrument search fail.");
-  const found = (result.instruments as Instrument[]).find((r) => r.symbol.toUpperCase() === `${name}-EQ`);
-  if (!found) throw new Error("NSE equity symbol nahi mila.");
-  return found;
-}
 
 /** Long CE for the upside, long PE for the downside. Options are never sold. */
 async function planOption(row: Row, kind: "CE" | "PE"): Promise<OptionPlan> {

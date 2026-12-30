@@ -30,7 +30,7 @@ function readTag(item: string, name: string) {
 function safeNseUrl(value: string) {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && (url.hostname === "nseindia.com" || url.hostname.endsWith(".nseindia.com"))
+    return url.protocol === "https:" && /(^|\.)nseindia\.(com|in)$/.test(url.hostname)
       ? url.toString()
       : null;
   } catch {

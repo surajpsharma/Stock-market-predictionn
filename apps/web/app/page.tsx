@@ -2,16 +2,15 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
-import MarketWatch from "./market-watch";
-import MarketScanner from "./market-scanner";
-import InstrumentExplorer from "./instrument-explorer";
-import AngelOneMarketData from "./angel-one-market-data";
-import PaperPortfolio from "./paper-portfolio";
-import BacktestingLab from "./backtesting-lab";
 import ResearchNews from "./research-news";
 import AnalyzePanel from "./analyze-panel";
+import Scanner from "./trader/scanner";
+import TradeDesk from "./trader/desk";
+import Portfolio from "./trader/portfolio";
+import Alerts from "./trader/alerts";
+import Monitor from "./trader/monitor";
 
-type View = "analyze" | "overview" | "scanner" | "instruments" | "charts" | "research" | "paper" | "backtesting";
+type View = "analyze" | "scanner" | "trade" | "paper" | "alerts" | "research";
 type AuthView = "login" | "signup";
 type UserProfile = { email?: string };
 
@@ -26,29 +25,26 @@ function getSupabase() {
 
 const navigation: { id: View; label: string; icon: string; group: string }[] = [
   { id: "analyze", label: "Analyze (Buy / Sell)", icon: "◎", group: "WORKSPACE" },
-  { id: "overview", label: "Overview", icon: "◫", group: "WORKSPACE" },
-  { id: "scanner", label: "Market scanner", icon: "⌕", group: "MARKETS" },
-  { id: "instruments", label: "Instrument explorer", icon: "▤", group: "MARKETS" },
-  { id: "charts", label: "Charts & candles", icon: "⌁", group: "MARKETS" },
-  { id: "research", label: "News & filings", icon: "✳", group: "INTELLIGENCE" },
-  { id: "paper", label: "Paper portfolio", icon: "▣", group: "SIMULATION" },
-  { id: "backtesting", label: "Backtesting lab", icon: "◷", group: "SIMULATION" },
+  { id: "scanner", label: "Scanner", icon: "⌕", group: "TRADE" },
+  { id: "trade", label: "Trade plan", icon: "◷", group: "TRADE" },
+  { id: "paper", label: "Paper broker", icon: "▣", group: "TRADE" },
+  { id: "alerts", label: "Alerts", icon: "✳", group: "TRADE" },
+  { id: "research", label: "News & insider", icon: "▤", group: "INTELLIGENCE" },
 ];
 
 const pageCopy: Record<View, { eyebrow: string; title: string; description: string }> = {
   analyze: { eyebrow: "ONE CLICK ANALYSIS", title: "Analyze", description: "Intraday, delivery aur F&O ke liye entry, stop-loss, target aur history." },
-  overview: { eyebrow: "MARKET OVERVIEW", title: "Your market workspace", description: "A single place to monitor Indian markets, explore instruments and research setups." },
-  scanner: { eyebrow: "DISCOVER OPPORTUNITIES", title: "Market scanner", description: "Search contracts and inspect quote snapshots. Movers are shown only when freshness checks pass." },
-  instruments: { eyebrow: "CONTRACT MASTER", title: "Instrument explorer", description: "Find supported equities, indices, futures and options from the synced Angel One instrument master." },
-  charts: { eyebrow: "PRICE HISTORY", title: "Charts & candle data", description: "Explore NIFTY 50 historical candlesticks across intraday and daily timeframes, sourced directly from Angel One." },
-  research: { eyebrow: "INTELLIGENCE WORKSPACE", title: "News & filings", description: "News headlines aur NSE filings, apne original source links ke saath." },
-  paper: { eyebrow: "SIMULATION ONLY", title: "Paper portfolio", description: "A virtual trading workspace. No real orders or broker execution." },
-  backtesting: { eyebrow: "STRATEGY VALIDATION", title: "Backtesting lab", description: "Test strategies on historical data with costs, drawdown and out-of-sample evaluation." },
+  scanner: { eyebrow: "CHART SCANNER", title: "Scanner", description: "Breakout, flag aur oversold setup wale stocks." },
+  trade: { eyebrow: "ENTRY · EXIT · TIME MACHINE · RISK", title: "Trade plan", description: "Ek stock, ek plan: entry se paper order tak." },
+  paper: { eyebrow: "PAPER BROKER", title: "Paper broker", description: "Virtual positions, auto stop-loss aur target." },
+  alerts: { eyebrow: "PRICE ALERTS", title: "Alerts", description: "Bhav, percent move ya time par alert." },
+  research: { eyebrow: "NEWS MONITOR · INSIDER TRACKER", title: "News & insider", description: "News headlines aur NSE filings, apne original source links ke saath." },
 };
 
 export default function Home() {
   const [authView, setAuthView] = useState<AuthView>("login");
   const [activeView, setActiveView] = useState<View>("analyze");
+  const [picked, setPicked] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -138,7 +134,7 @@ export default function Home() {
       if (error) throw error;
       setAngelProfile(null);
       setUser(null);
-      setActiveView("overview");
+      setActiveView("analyze");
       setMessage("You have signed out.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not sign out.");
@@ -188,7 +184,7 @@ export default function Home() {
           <aside className="sidebar">
             <div className="brand sidebar-brand"><span className="brand-mark">B</span><span>BharatTrader <b>AI</b></span></div>
             <div className="sidebar-status"><span className="status-dot" /> PAPER MODE ACTIVE</div>
-            {(["WORKSPACE", "MARKETS", "INTELLIGENCE", "SIMULATION"] as const).map((group) => (
+            {(["WORKSPACE", "TRADE", "INTELLIGENCE"] as const).map((group) => (
               <div className="nav-group" key={group}>
                 <p>{group}</p>
                 {navigation.filter((item) => item.group === group).map((item) => (
@@ -219,29 +215,20 @@ export default function Home() {
                 <div><p className="eyebrow">{currentPage.eyebrow}</p><h1>{currentPage.title}</h1><p>{currentPage.description}</p></div>
                 <div className="page-heading-actions">
                   <span className="market-safety-pill">READ ONLY DATA</span>
-                  {activeView === "overview" && <button className="outline-btn" onClick={connectAngelOne} disabled={angelBusy}>{angelBusy ? "Verifying…" : angelProfile ? "Verify broker" : "Connect Angel One"}</button>}
+                  <button className="outline-btn" onClick={connectAngelOne} disabled={angelBusy}>{angelBusy ? "Verifying…" : angelProfile ? "Verify broker" : "Connect Angel One"}</button>
                 </div>
               </div>
 
               {angelMessage && <p className="notice" role="status">{angelMessage}</p>}
               <div className="simulation-banner"><span className="banner-icon">✓</span><div><strong>Simulation environment</strong><p>Market data is read-only. No real buy/sell orders are sent from BharatTrader AI.</p></div></div>
 
-              {activeView === "overview" && (
-                <>
-                  <MarketWatch />
-                </>
-              )}
-
+              <Monitor />
               {activeView === "analyze" && <AnalyzePanel onConnect={connectAngelOne} />}
-              {activeView === "scanner" && <MarketScanner />}
-              {activeView === "instruments" && <InstrumentExplorer />}
-              {activeView === "charts" && <AngelOneMarketData onReconnect={connectAngelOne} />}
-
+              {activeView === "scanner" && <Scanner onPick={(symbol) => { setPicked(symbol); setActiveView("trade"); }} />}
+              {activeView === "trade" && <TradeDesk key={picked} initialSymbol={picked} />}
+              {activeView === "paper" && <Portfolio />}
+              {activeView === "alerts" && <Alerts />}
               {activeView === "research" && <ResearchNews />}
-
-              {activeView === "paper" && <PaperPortfolio />}
-
-              {activeView === "backtesting" && <BacktestingLab />}
 
               <footer className="dashboard-footer"><span>BHARATTRADER AI</span><span>Data quality first · Paper trading only · No live orders</span></footer>
             </div>
