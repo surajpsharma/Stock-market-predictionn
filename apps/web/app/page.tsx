@@ -211,7 +211,7 @@ export default function Home() {
           <section className="dashboard-main">
             <header className="dashboard-topbar">
               <div className="breadcrumb">BharatTrader AI <span>/</span> {currentPage.title}</div>
-              <div className="topbar-right"><span className="user-chip">{user.email}</span><span className="paper-chip"><span className="status-dot" /> SIMULATION</span></div>
+              <div className="topbar-right"><span className="user-chip">{user.email}</span><span className="paper-chip"><span className="status-dot" /> SIMULATION</span><button type="button" className="topbar-signout" onClick={signOut} disabled={busy}>{busy ? "Signing out…" : "Log out"}</button></div>
             </header>
 
             <div className="page-content">
