@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseNseDate } from "../../../nse-date";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -76,7 +77,7 @@ async function readFeed(feed: (typeof FEEDS)[number], query: string): Promise<{ 
         const summary = readTag(item, "description").slice(0, 700);
         const url = safeNseUrl(readTag(item, "link"));
         const rawDate = readTag(item, "pubDate");
-        const timestamp = Date.parse(rawDate);
+        const timestamp = parseNseDate(rawDate);
         if (!title || !url) return null;
         return {
           id: feed.key + ":" + url,

@@ -9,8 +9,9 @@ import AngelOneMarketData from "./angel-one-market-data";
 import PaperPortfolio from "./paper-portfolio";
 import BacktestingLab from "./backtesting-lab";
 import ResearchNews from "./research-news";
+import AnalyzePanel from "./analyze-panel";
 
-type View = "overview" | "scanner" | "instruments" | "charts" | "research" | "paper" | "backtesting";
+type View = "analyze" | "overview" | "scanner" | "instruments" | "charts" | "research" | "paper" | "backtesting";
 type AuthView = "login" | "signup";
 type UserProfile = { email?: string };
 
@@ -24,6 +25,7 @@ function getSupabase() {
 }
 
 const navigation: { id: View; label: string; icon: string; group: string }[] = [
+  { id: "analyze", label: "Analyze (Buy / Sell)", icon: "◎", group: "WORKSPACE" },
   { id: "overview", label: "Overview", icon: "◫", group: "WORKSPACE" },
   { id: "scanner", label: "Market scanner", icon: "⌕", group: "MARKETS" },
   { id: "instruments", label: "Instrument explorer", icon: "▤", group: "MARKETS" },
@@ -34,6 +36,7 @@ const navigation: { id: View; label: string; icon: string; group: string }[] = [
 ];
 
 const pageCopy: Record<View, { eyebrow: string; title: string; description: string }> = {
+  analyze: { eyebrow: "ONE CLICK ANALYSIS", title: "Analyze", description: "Intraday, delivery aur F&O ke liye entry, stop-loss, target aur history." },
   overview: { eyebrow: "MARKET OVERVIEW", title: "Your market workspace", description: "A single place to monitor Indian markets, explore instruments and research setups." },
   scanner: { eyebrow: "DISCOVER OPPORTUNITIES", title: "Market scanner", description: "Search contracts and inspect quote snapshots. Movers are shown only when freshness checks pass." },
   instruments: { eyebrow: "CONTRACT MASTER", title: "Instrument explorer", description: "Find supported equities, indices, futures and options from the synced Angel One instrument master." },
@@ -45,7 +48,7 @@ const pageCopy: Record<View, { eyebrow: string; title: string; description: stri
 
 export default function Home() {
   const [authView, setAuthView] = useState<AuthView>("login");
-  const [activeView, setActiveView] = useState<View>("overview");
+  const [activeView, setActiveView] = useState<View>("analyze");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -242,6 +245,7 @@ export default function Home() {
                 </>
               )}
 
+              {activeView === "analyze" && <AnalyzePanel onConnect={connectAngelOne} />}
               {activeView === "scanner" && <MarketScanner />}
               {activeView === "instruments" && <InstrumentExplorer />}
               {activeView === "charts" && <AngelOneMarketData onReconnect={connectAngelOne} />}

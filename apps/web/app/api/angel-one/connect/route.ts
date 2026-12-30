@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { createHmac } from "node:crypto";
 import { networkInterfaces } from "node:os";
 import { NextRequest, NextResponse } from "next/server";
+import { isAngelOwner } from "../owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -90,6 +91,10 @@ export async function POST(request: NextRequest) {
   const { data: authData, error: authError } = await supabase.auth.getUser(accessToken);
   if (authError || !authData.user) {
     return NextResponse.json({ error: "Your sign-in session is invalid. Please sign in again." }, { status: 401 });
+  }
+
+  if (!isAngelOwner(authData.user.email)) {
+    return NextResponse.json({ error: "This account is not allowed to use the broker connection." }, { status: 403 });
   }
 
   const apiKey = process.env.ANGEL_API_KEY;

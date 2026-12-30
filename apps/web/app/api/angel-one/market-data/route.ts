@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { networkInterfaces } from "node:os";
 import { NextRequest, NextResponse } from "next/server";
+import { isAngelOwner } from "../owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -53,7 +54,7 @@ async function verifyUser(request: NextRequest) {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data, error } = await supabase.auth.getUser(accessToken);
-  return !error && Boolean(data.user);
+  return !error && isAngelOwner(data.user?.email);
 }
 
 function headersFor(jwt: string) {
@@ -97,7 +98,7 @@ function parseIstDate(value: unknown): Date | null {
 }
 
 export async function POST(request: NextRequest) {
-  if (!(await verifyUser(request))) return jsonError("Please sign in again to use Angel One market data.", 401);
+  if (!(await verifyUser(request))) return jsonError("Sign in with the owner account to use Angel One market data.", 401);
   const jwt = request.cookies.get("angel_one_session")?.value;
   if (!jwt) return jsonError("Angel One is not connected. Connect your broker account first.", 401);
 

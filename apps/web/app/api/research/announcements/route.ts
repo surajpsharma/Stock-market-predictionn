@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseNseDate } from "../../../nse-date";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest) {
         const description = readTag(item, "description");
         const link = safeNseUrl(readTag(item, "link"));
         const pubDate = readTag(item, "pubDate");
-        const timestamp = Date.parse(pubDate);
+        const timestamp = parseNseDate(pubDate);
         return {
           title,
           summary: description.slice(0, 700),
