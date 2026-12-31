@@ -1,15 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { errorText, fetchQuotes, money, type Quote } from "./data";
+import { errorText, fetchQuotes, money, notify, type Quote } from "./data";
 import { alertRings, clock, exitSignal, marketOpen } from "./engine";
 import { announce, closePosition, loadAlerts, loadBook, saveAlerts } from "./store";
 
 export const quotes = new Map<string, Quote>();
-
-function notify(text: string) {
-  if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("BharatTrader", { body: text });
-}
 
 /** Runs while the site is open: auto exit for paper positions and price alerts, every 10 seconds. */
 export default function Monitor() {

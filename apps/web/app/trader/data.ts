@@ -66,3 +66,10 @@ export async function findStock(name: string): Promise<Instrument> {
   if (!found) throw new Error("NSE equity symbol nahi mila.");
   return found;
 }
+
+/** Android Chrome throws on `new Notification`, so a failed pop-up must never break the page. */
+export function notify(text: string) {
+  try {
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification("BharatTrader", { body: text });
+  } catch { /* the on-screen message is still shown */ }
+}

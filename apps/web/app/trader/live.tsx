@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { dayTrades, RULES, type Candle, type LiveTrade } from "../analysis-engine";
-import { errorText, fetchCandles, fetchQuotes, findStock, money, type Instrument } from "./data";
+import { errorText, fetchCandles, fetchQuotes, findStock, money, notify, type Instrument } from "./data";
 import { marketOpen } from "./engine";
 
 const BAR = 300000;
@@ -124,9 +124,7 @@ export default function LiveChart() {
     if (!state || !trade || !live || announced.current === state) return;
     announced.current = state;
     navigator.vibrate?.(300);
-    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-      new Notification("BharatTrader", { body: trade.exitReason ? `${instrument!.symbol}: EXIT. ${exitText[trade.exitReason]}.` : `${instrument!.symbol}: ${trade.side} entry ${money.format(trade.plan.entry)}.` });
-    }
+    notify(trade.exitReason ? `${instrument!.symbol}: EXIT. ${exitText[trade.exitReason]}.` : `${instrument!.symbol}: ${trade.side} entry ${money.format(trade.plan.entry)}.`);
   }, [state, live]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
