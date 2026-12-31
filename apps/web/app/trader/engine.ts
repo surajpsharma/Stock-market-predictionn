@@ -29,7 +29,7 @@ export const toTick = (price: number) => Math.round(Math.floor(price * 20 + 1e-6
 // ---------------------------------------------------------------- 1. Scanner
 export type Setup = "breakout_20d" | "bull_flag" | "reclaim_ma20" | "oversold" | "oversold_bounce";
 export const SETUP_LABEL: Record<Setup, string> = {
-  breakout_20d: "20-din closing high breakout", bull_flag: "Bull flag", reclaim_ma20: "20-din average wapas paar",
+  breakout_20d: "20-day closing high breakout", bull_flag: "Bull flag", reclaim_ma20: "Reclaimed 20-day average",
   oversold: "Oversold (RSI < 30)", oversold_bounce: "Oversold bounce",
 };
 
@@ -92,10 +92,10 @@ export function planExit(entry: number, entryState: Pick<EntryState, "orHigh" | 
   const raw = rule === "or-mid" ? (orHigh + orLow) / 2 : rule === "or-low" ? orLow
     : rule === "atr" ? entry - value * atr : entry * (1 - value / 100);
   const stop = toTick(raw);
-  if (!(entry > 0) || !(stop > 0) || stop >= entry) throw new Error("Stop-loss entry ke neeche hona chahiye. Doosra stop rule chunein.");
+  if (!(entry > 0) || !(stop > 0) || stop >= entry) throw new Error("Stop-loss must be below entry. Choose another stop rule.");
   const risk = entry - stop;
-  if (risk < entry * 0.0005) throw new Error("Stop bahut paas hai (0.05% se kam): normal hilne se hi lag jayega.");
-  if (!(targetR > 0)) throw new Error("Target R positive hona chahiye.");
+  if (risk < entry * 0.0005) throw new Error("The stop is too close (under 0.05%): normal price movement would hit it.");
+  if (!(targetR > 0)) throw new Error("Target R must be positive.");
   return { entry, stop, target: Math.round((entry + targetR * risk) * 20) / 20, risk, targetR };
 }
 
@@ -128,8 +128,8 @@ export function fullSessions(candles: Candle[], beforeDay: string): Candle[][] {
 
 /** Rebuilds the rest of the day from past bars at the same time of day. Stop is checked before target. */
 export function simulate(sessions: Candle[][], plan: Plan, entryBar: number, replays = 10000, seed = 19): Replay {
-  if (sessions.length < 10) throw new Error("Time Machine ko kam se kam 10 poore trading din chahiye.");
-  if (entryBar >= FLAT_BAR) throw new Error("15:15 ke baad replay ke liye koi bar nahi bacha.");
+  if (sessions.length < 10) throw new Error("Time Machine needs at least 10 full trading days.");
+  if (entryBar >= FLAT_BAR) throw new Error("There are no bars left to replay after 15:15.");
   const pool = Array.from({ length: SESSION_BARS }, (_, i) => i === 0 ? [] : sessions.map((d) => {
     const prev = d[i - 1].close;
     return [d[i].high / prev, d[i].low / prev, d[i].close / prev] as const;
@@ -178,10 +178,10 @@ export function pastTrades(sessions: Candle[][], rule: StopRule, value: number, 
 
 export function verdict(replay: Replay, targetR: number): string {
   const decided = replay.target + replay.stop;
-  if (decided === 0) return "Kisi replay mein stop ya target nahi laga; 15:15 ka bhav hi faisla karega.";
+  if (decided === 0) return "No replay hit the stop or target; the 15:15 price would decide.";
   const edge = replay.target / decided - 1 / (1 + targetR);
-  if (Math.abs(edge) < 0.05) return "Lagbhag coin-flip: koi khaas edge nahi.";
-  return edge > 0 ? "Jhukav target ki taraf (simulation hai, guarantee nahi)." : "Jhukav stop-loss ki taraf: is trade se bachna behtar.";
+  if (Math.abs(edge) < 0.05) return "Close to a coin flip: no clear edge.";
+  return edge > 0 ? "Leans towards the target (a simulation, not a guarantee)." : "Leans towards the stop-loss: better to skip this trade.";
 }
 
 // ---------------------------------------------------------------- 5 and 6. Budget and risk
@@ -209,7 +209,7 @@ export function sizeTrade(limits: Limits, plan: Plan, cash: number): { quantity:
   const options = [
     { quantity: Math.floor(limits.maxLossPerTrade / plan.risk), decidedBy: "max loss per trade" },
     { quantity: Math.floor((limits.capital * limits.maxPositionPct) / 100 / plan.entry), decidedBy: "max position size" },
-    { quantity: Math.floor((cash - (limits.capital * limits.cashBufferPct) / 100) / plan.entry), decidedBy: "cash (buffer ke baad)" },
+    { quantity: Math.floor((cash - (limits.capital * limits.cashBufferPct) / 100) / plan.entry), decidedBy: "cash (after buffer)" },
   ].sort((a, b) => a.quantity - b.quantity);
   const quantity = Math.max(0, options[0].quantity);
   return { quantity, decidedBy: options[0].decidedBy, maxLoss: quantity * plan.risk };
@@ -225,16 +225,16 @@ export function checkRisk(limits: Limits, order: { symbol: string; quantity: num
     ? Math.min(0, (t.exitPrice! - t.entryPrice) * t.quantity) : 0), 0);
   const openRisk = book.reduce((s, t) => s + (t.status === "open" ? (t.entryPrice - t.stopLoss) * t.quantity : 0), 0);
   const loss = plan.risk * quantity;
-  if (!tradingDay(day) || minute < FIRST_ENTRY || minute >= LAST_ENTRY) blocks.push("Naya entry sirf trading din par 09:30 se 15:00 ke beech.");
-  if (quantity < 1) blocks.push("Quantity 1 se kam hai: stop door hai ya budget chhota hai.");
-  if (!(plan.stop > 0 && plan.stop < plan.entry)) blocks.push("Stop-loss zaroori hai.");
-  if (loss > limits.maxLossPerTrade + 0.01) blocks.push("Stop par loss aapki max loss per trade se zyada hai.");
-  if ((plan.target - plan.entry) / plan.risk < limits.minRewardRisk - 0.001) blocks.push(`Reward:risk ${limits.minRewardRisk} se kam hai.`);
-  if (today.length >= limits.maxTradesPerDay) blocks.push(`Aaj ke ${limits.maxTradesPerDay} trades ho chuke.`);
-  if (lost + openRisk + loss > limits.maxDailyLoss + 0.01) blocks.push("Daily loss limit paar ho jayegi.");
-  if (book.some((t) => t.status === "open" && t.symbol === symbol)) blocks.push("Is stock mein position pehle se khuli hai.");
-  if (limits.blocked.toUpperCase().split(/[,\s]+/).includes(symbol.replace(/-EQ$/, "").toUpperCase())) blocks.push("Ye stock aapki blocked list mein hai.");
-  if (quantity * plan.entry > cashFree(limits, book) - (limits.capital * limits.cashBufferPct) / 100 + 0.01) blocks.push("Itna virtual cash nahi hai.");
+  if (!tradingDay(day) || minute < FIRST_ENTRY || minute >= LAST_ENTRY) blocks.push("New entries only on trading days, between 09:30 and 15:00.");
+  if (quantity < 1) blocks.push("Quantity is below 1: the stop is far or the budget is small.");
+  if (!(plan.stop > 0 && plan.stop < plan.entry)) blocks.push("A stop-loss is required.");
+  if (loss > limits.maxLossPerTrade + 0.01) blocks.push("Loss at the stop is above your max loss per trade.");
+  if ((plan.target - plan.entry) / plan.risk < limits.minRewardRisk - 0.001) blocks.push(`Reward:risk is below ${limits.minRewardRisk}.`);
+  if (today.length >= limits.maxTradesPerDay) blocks.push(`You have used today's ${limits.maxTradesPerDay} trades.`);
+  if (lost + openRisk + loss > limits.maxDailyLoss + 0.01) blocks.push("This would cross the daily loss limit.");
+  if (book.some((t) => t.status === "open" && t.symbol === symbol)) blocks.push("A position in this stock is already open.");
+  if (limits.blocked.toUpperCase().split(/[,\s]+/).includes(symbol.replace(/-EQ$/, "").toUpperCase())) blocks.push("This stock is on your blocked list.");
+  if (quantity * plan.entry > cashFree(limits, book) - (limits.capital * limits.cashBufferPct) / 100 + 0.01) blocks.push("Not enough virtual cash.");
   return blocks;
 }
 

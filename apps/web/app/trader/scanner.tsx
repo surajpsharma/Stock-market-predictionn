@@ -33,16 +33,16 @@ export default function Scanner({ onPick }: { onPick: (symbol: string) => void }
         done += 1; streak = 0;
       } catch (reason) {
         failed += 1; streak += 1;
-        if (streak >= 5) { setStatus(`Ruk gaya: ${errorText(reason)}`); setBusy(false); return; }
+        if (streak >= 5) { setStatus(`Stopped: ${errorText(reason)}`); setBusy(false); return; }
       }
     }
-    setStatus(`${done} scan hue${failed ? `, ${failed} ka data nahi mila` : ""}.`);
+    setStatus(`${done} scanned${failed ? `, no data for ${failed}` : ""}.`);
     setBusy(false);
   }
 
   return (
     <section className="module scanner-panel" aria-label="Chart scanner">
-      <p className="notice">Rule se match hone wale chart. Ye &quot;kharido&quot; ki salah nahi hai.</p>
+      <p className="notice">Charts that match a rule. This is not advice to buy.</p>
       <div className="scanner-filters">
         <label>Stocks (max 50)<input value={symbols} onChange={(e) => setSymbols(e.target.value)} /></label>
         <button type="button" className="submit-btn" disabled={busy} onClick={() => void scan("daily")}>Daily scan</button>
@@ -50,7 +50,7 @@ export default function Scanner({ onPick }: { onPick: (symbol: string) => void }
         {busy && <button type="button" className="refresh-btn" onClick={() => { stop.current = true; }}>Stop</button>}
       </div>
       {status && <p className="notice" role="status">{status}</p>}
-      {hits.length > 0 && <div className="market-table-wrap"><table className="market-table"><thead><tr><th>Stock</th><th>Bhav</th><th>Setup</th><th></th></tr></thead><tbody>
+      {hits.length > 0 && <div className="market-table-wrap"><table className="market-table"><thead><tr><th>Stock</th><th>Price</th><th>Setup</th><th></th></tr></thead><tbody>
         {hits.map((h) => <tr key={h.symbol}><td><strong>{h.symbol}</strong></td><td>{money.format(h.price)}</td><td>{h.matched}</td>
           <td><button type="button" className="refresh-btn" onClick={() => onPick(h.symbol)}>Trade plan</button></td></tr>)}
       </tbody></table></div>}

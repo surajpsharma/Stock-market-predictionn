@@ -16,15 +16,15 @@ import Scanner from "./trader/scanner";
 
 const PAGES = {
   home: { label: "Home", icon: "⌂", title: "Home", help: "" },
-  live: { label: "Live chart", icon: "⌁", title: "Live chart", help: "Chalti candle par entry, stop-loss, target aur exit." },
-  analyze: { label: "Signals", icon: "◎", title: "Signals", help: "Kai stocks ek saath check karein: intraday, delivery ya F&O." },
-  scanner: { label: "Stock dhundo", icon: "⌕", title: "Stock dhundo", help: "Jin stocks me abhi koi setup bana hai." },
-  trade: { label: "Trade plan", icon: "✎", title: "Trade plan", help: "Ek stock ka pura plan, phir paper order." },
-  paper: { label: "Portfolio", icon: "▤", title: "Paper portfolio", help: "Aapke nakli paise wale trades." },
-  alerts: { label: "Alerts", icon: "♪", title: "Alerts", help: "Bhav ya time par yaad dilaye." },
-  ml: { label: "ML andaza", icon: "✧", title: "ML andaza", help: "Model ka andaza, aur wo kitna sahi raha." },
-  research: { label: "News", icon: "✉", title: "News aur filings", help: "Headlines aur NSE ki official filings." },
-  more: { label: "Aur", icon: "☰", title: "Aur tools", help: "" },
+  live: { label: "Live chart", icon: "⌁", title: "Live chart", help: "Entry, stop-loss, target and exit on the live candle." },
+  analyze: { label: "Signals", icon: "◎", title: "Signals", help: "Check many stocks at once: intraday, delivery or F&O." },
+  scanner: { label: "Find stocks", icon: "⌕", title: "Find stocks", help: "Stocks that have a setup right now." },
+  trade: { label: "Trade plan", icon: "✎", title: "Trade plan", help: "A full plan for one stock, then a paper order." },
+  paper: { label: "Portfolio", icon: "▤", title: "Paper portfolio", help: "Your virtual-money trades." },
+  alerts: { label: "Alerts", icon: "♪", title: "Alerts", help: "Reminders on a price or time." },
+  ml: { label: "ML forecast", icon: "✧", title: "ML forecast", help: "The model's estimate, and how often it was right." },
+  research: { label: "News", icon: "✉", title: "News and filings", help: "Headlines and official NSE filings." },
+  more: { label: "More", icon: "☰", title: "More tools", help: "" },
   account: { label: "Account", icon: "☺", title: "Account", help: "" },
 } as const;
 type View = keyof typeof PAGES;
@@ -45,7 +45,7 @@ function ToolList({ views, open }: { views: View[]; open: (view: View) => void }
       {views.map((id) => <li key={id}>
         <button type="button" onClick={() => open(id)}>
           <span className="tool-icon" aria-hidden="true">{PAGES[id].icon}</span>
-          <span><strong>{PAGES[id].title}</strong><small>{PAGES[id].help || "Email, Angel One aur log out"}</small></span>
+          <span><strong>{PAGES[id].title}</strong><small>{PAGES[id].help || "Email, Angel One and log out"}</small></span>
           <span aria-hidden="true">›</span>
         </button>
       </li>)}
@@ -74,7 +74,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-      setMessage("Login abhi set up nahi hai. Deployment ke environment variables check karein.");
+      setMessage("Login is not set up. Check the deployment's environment variables.");
       setReady(true);
       return;
     }
@@ -92,7 +92,7 @@ export default function Home() {
       const credentials = { email: email.trim(), password };
       const { data, error } = authView === "signup" ? await db().auth.signUp(credentials) : await db().auth.signInWithPassword(credentials);
       if (error) throw error;
-      if (!data.session) setMessage("Account ban gaya. Apni email me confirm link dekhein.");
+      if (!data.session) setMessage("Account created. Open the confirmation link in your email.");
       setPassword("");
     } catch (reason) {
       setMessage(errorText(reason));
@@ -105,11 +105,11 @@ export default function Home() {
     setAngel((a) => ({ ...a, busy: true, message: "" }));
     try {
       const { data } = await db().auth.getSession();
-      if (!data.session) throw new Error("Dobara sign in karein.");
+      if (!data.session) throw new Error("Please sign in again.");
       const response = await fetch("/api/angel-one/connect", { method: "POST", headers: { Authorization: `Bearer ${data.session.access_token}` } });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Angel One connect nahi hua.");
-      setAngel({ busy: false, connected: true, message: "Angel One jud gaya. Sirf data padhta hai, order nahi lagata." });
+      if (!response.ok) throw new Error(result.error || "Could not connect to Angel One.");
+      setAngel({ busy: false, connected: true, message: "Angel One connected. It only reads data and never places orders." });
     } catch (reason) {
       setAngel({ busy: false, connected: false, message: errorText(reason) });
     }
@@ -141,20 +141,20 @@ export default function Home() {
     return (
       <main className="auth-page">
         {brand}
-        <h1>Stock ko samjhein, pehle nakli paise se trade karein.</h1>
+        <h1>Understand a stock, and practise with virtual money first.</h1>
         <form className="card auth-card" onSubmit={submit}>
           <div className="segmented">
             <button type="button" className={authView === "login" ? "active" : ""} onClick={() => { setAuthView("login"); setMessage(""); }}>Log in</button>
-            <button type="button" className={authView === "signup" ? "active" : ""} onClick={() => { setAuthView("signup"); setMessage(""); }}>Naya account</button>
+            <button type="button" className={authView === "signup" ? "active" : ""} onClick={() => { setAuthView("signup"); setMessage(""); }}>New account</button>
           </div>
           <label htmlFor="email">Email</label>
-          <input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="aap@gmail.com" />
+          <input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@gmail.com" />
           <label htmlFor="password">Password</label>
-          <input id="password" type="password" autoComplete={authView === "login" ? "current-password" : "new-password"} minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Kam se kam 8 akshar" />
-          <button className="submit-btn" type="submit" disabled={busy}>{busy ? "Ruko…" : authView === "login" ? "Log in karein" : "Account banayein"}</button>
+          <input id="password" type="password" autoComplete={authView === "login" ? "current-password" : "new-password"} minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
+          <button className="submit-btn" type="submit" disabled={busy}>{busy ? "Please wait…" : authView === "login" ? "Sign in" : "Create account"}</button>
           {message && <p className="notice" role="status">{message}</p>}
         </form>
-        <p className="muted">Koi real order nahi lagta. Kisi munafe ki guarantee nahi.</p>
+        <p className="muted">No real orders are placed. No profit is guaranteed.</p>
       </main>
     );
   }
@@ -162,7 +162,7 @@ export default function Home() {
   const name = user.email?.split("@")[0] ?? "";
   const page = PAGES[view];
   const tab = TABS.includes(view) ? view : "more";
-  const connectButton = <button type="button" className="outline-btn" onClick={() => void connectAngelOne()} disabled={angel.busy}>{angel.busy ? "Jud raha hai…" : angel.connected ? "Dobara connect karein" : "Connect Angel One"}</button>;
+  const connectButton = <button type="button" className="outline-btn" onClick={() => void connectAngelOne()} disabled={angel.busy}>{angel.busy ? "Connecting…" : angel.connected ? "Reconnect" : "Connect Angel One"}</button>;
 
   return (
     <div className="shell">
@@ -174,25 +174,25 @@ export default function Home() {
 
       <header className="topbar">
         {brand}
-        <span className="paper-chip">Nakli paisa</span>
+        <span className="paper-chip">Virtual money</span>
         <button type="button" className="avatar" aria-label="Account" onClick={() => open("account")}>{name.charAt(0).toUpperCase()}</button>
       </header>
 
       <main className="content">
-        <div className="page-heading"><h1>{view === "home" ? `Namaste, ${name}` : page.title}</h1>{page.help && <p>{page.help}</p>}</div>
+        <div className="page-heading"><h1>{view === "home" ? `Hello, ${name}` : page.title}</h1>{page.help && <p>{page.help}</p>}</div>
         {angel.message && <p className="notice" role="status">{angel.message}</p>}
         <Monitor />
         {!angel.connected && (["live", "scanner", "trade", "paper", "alerts", "ml"] as View[]).includes(view) && <div className="connect-bar">
-          <span>Live data ke liye pehle Angel One jodein.</span>{connectButton}
+          <span>Connect Angel One first to get live data.</span>{connectButton}
         </div>}
 
         {view === "home" && <>
           <section className="card status-card">
-            <div><span className={marketOpen() ? "dot on" : "dot"} />{marketOpen() ? "Market khula hai" : "Market band hai"}<small>NSE, Mon–Fri, 9:15 se 3:30</small></div>
-            <div><span className={angel.connected ? "dot on" : "dot"} />{angel.connected ? "Angel One juda hai" : "Angel One abhi nahi joda"}<small>Live bhav ke liye zaroori</small></div>
+            <div><span className={marketOpen() ? "dot on" : "dot"} />{marketOpen() ? "Market is open" : "Market is closed"}<small>NSE, Mon–Fri, 9:15 to 3:30</small></div>
+            <div><span className={angel.connected ? "dot on" : "dot"} />{angel.connected ? "Angel One connected" : "Angel One not connected"}<small>Needed for live prices</small></div>
             {!angel.connected && connectButton}
           </section>
-          <h2>Aap kya karna chahte hain?</h2>
+          <h2>What would you like to do?</h2>
           <ToolList views={TOOLS} open={open} />
         </>}
 
@@ -205,15 +205,15 @@ export default function Home() {
           </section>
           <section className="card">
             <h2>Angel One</h2>
-            <p className="muted">{angel.connected ? "Juda hua hai, sirf data padhne ke liye." : "Live bhav aur candle ke liye connect karein."}</p>
+            <p className="muted">{angel.connected ? "Connected, for reading data only." : "Connect to get live prices and candles."}</p>
             {connectButton}
           </section>
           <section className="card">
             <h2>Safety</h2>
-            <p className="muted">Ye website sirf nakli (paper) trading karti hai. Aapke broker me koi order nahi jata. Trade ki limits Trade plan page par badal sakte hain.</p>
+            <p className="muted">This website only does paper (virtual) trading. No order ever goes to your broker. You can change trade limits on the Trade plan page.</p>
           </section>
           {message && <p className="notice error" role="alert">{message}</p>}
-          <button type="button" className="danger-btn" onClick={() => void signOut()} disabled={busy}>{busy ? "Ruko…" : "Log out"}</button>
+          <button type="button" className="danger-btn" onClick={() => void signOut()} disabled={busy}>{busy ? "Please wait…" : "Log out"}</button>
         </>}
 
         {view === "live" && <LiveChart />}
@@ -224,7 +224,7 @@ export default function Home() {
         {view === "alerts" && <Alerts />}
         {view === "ml" && <MlPanel />}
         {view === "research" && <ResearchNews />}
-        <p className="footnote">Signal rules se bante hain. Munafe ki guarantee nahi.</p>
+        <p className="footnote">Signals come from fixed rules. Profit is not guaranteed.</p>
       </main>
 
       <nav className="tabbar">{TABS.map((id) => <button key={id} type="button" className={tab === id ? "active" : ""} onClick={() => open(id)}>

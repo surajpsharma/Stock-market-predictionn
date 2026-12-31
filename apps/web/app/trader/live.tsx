@@ -58,7 +58,7 @@ function Chart({ candles, trades, forming }: { candles: Candle[]; trades: LiveTr
   );
 }
 
-const exitText = { stop: "Stop-loss laga", target: "Target mila", time: "Time exit (15:15)" };
+const exitText = { stop: "Stop-loss hit", target: "Target hit", time: "Time exit (15:15)" };
 
 export default function LiveChart() {
   const [symbol, setSymbol] = useState("RELIANCE");
@@ -104,7 +104,7 @@ export default function LiveChart() {
           setMessage("");
         }
       } catch (reason) {
-        if (active) setMessage(`Live data ruka: ${errorText(reason)}`);
+        if (active) setMessage(`Live data stopped: ${errorText(reason)}`);
       } finally {
         running = false;
       }
@@ -130,21 +130,21 @@ export default function LiveChart() {
   return (
     <section className="module scanner-panel" aria-label="Live chart">
       <div className="scanner-filters">
-        <label>NSE stock ya NIFTY / BANKNIFTY<input value={symbol} onChange={(e) => setSymbol(e.target.value)} /></label>
-        <button type="button" className="submit-btn" onClick={() => void start()} disabled={busy}>{busy ? "Ruko…" : "Live chart chalao"}</button>
+        <label>NSE stock or NIFTY / BANKNIFTY<input value={symbol} onChange={(e) => setSymbol(e.target.value)} /></label>
+        <button type="button" className="submit-btn" onClick={() => void start()} disabled={busy}>{busy ? "Please wait…" : "Start live chart"}</button>
       </div>
       {message && <p className="notice error" role="alert">{message}</p>}
       {instrument && last && <>
         <h3>{instrument.symbol} · {money.format(last.close)}</h3>
         <p className="symbol" role="status">{live ? `● LIVE · ${new Date(updated).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })}`
-          : marketOpen() ? "Live bhav ka intezaar…" : `Market band hai. Aakhri candle ${stamp(last.timestamp)}.`} · 5-min candle</p>
+          : marketOpen() ? "Waiting for a live price…" : `Market is closed. Last candle ${stamp(last.timestamp)}.`} · 5-min candle</p>
         <p className="notice" role="alert">
-          {!trade ? "WAIT: aaj abhi tak koi entry nahi. Candle band hone par signal check hota hai (09:30 se 14:45)."
-            : trade.exitReason ? <><strong>EXIT: {exitText[trade.exitReason]}</strong> · {trade.side} {money.format(trade.plan.entry)} se {money.format(trade.exitPrice!)}. Naye signal ka intezaar.</>
-            : <><strong>{trade.side} chalu</strong> ({trade.trigger}) · Entry {money.format(trade.plan.entry)} · Stop {money.format(trade.plan.stop)} · Target {money.format(trade.plan.target)}. Stop, target ya 15:15 par exit.</>}
+          {!trade ? "WAIT: no entry yet today. The signal is checked when a candle closes (09:30 to 14:45)."
+            : trade.exitReason ? <><strong>EXIT: {exitText[trade.exitReason]}</strong> · {trade.side} {money.format(trade.plan.entry)} to {money.format(trade.exitPrice!)}. Waiting for a new signal.</>
+            : <><strong>{trade.side} open</strong> ({trade.trigger}) · Entry {money.format(trade.plan.entry)} · Stop {money.format(trade.plan.stop)} · Target {money.format(trade.plan.target)}. Exit at stop, target or 15:15.</>}
         </p>
         {closed.length > RULES.warmup && <Chart candles={candles} trades={trades} forming={forming} />}
-        <p className="symbol">▲B = BUY entry, ▼S = SELL entry, ✕ = exit. Halki candle abhi ban rahi hai. Ye rule ka signal hai, guarantee nahi; koi real order nahi lagta. Screen khuli rakhein.</p>
+        <p className="symbol">▲B = BUY entry, ▼S = SELL entry, ✕ = exit. The faded candle is still forming. This is a rule-based signal, not a guarantee; no real order is placed. Keep the screen open.</p>
       </>}
     </section>
   );

@@ -178,6 +178,8 @@ export async function POST(request: NextRequest) {
         const reason = typeof body.message === "string" ? body.message : text;
         failure = `HTTP ${response.status} ${String(body.errorcode ?? "")} ${reason}`.replace(/\s+/g, " ").trim().slice(0, 160);
         console.warn("Angel One candle request failed:", exchange, token, failure);
+        // Retrying at once only extends a rate limit; the browser waits and asks again.
+        if (/access rate/i.test(failure)) return jsonError("Angel One is limiting requests. Wait a minute and try again.", 429);
         if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 2500 * (attempt + 1)));
       }
       if (failure) return jsonError(`Angel One historical data request failed (${failure}).`, 502);

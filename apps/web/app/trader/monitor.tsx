@@ -30,7 +30,7 @@ export default function Monitor() {
           const price = quotes.get(t.symbolToken)?.ltp;
           const why = price ? exitSignal(t, price) : null;
           if (why && await closePosition(t.id, price!)) {
-            say(`${t.symbol}: ${why === "stop" ? "stop-loss" : why === "target" ? "target" : "15:15 flat"} par paper position band, ${money.format(price!)}.`);
+            say(`${t.symbol}: ${why === "stop" ? "stop-loss" : why === "target" ? "target" : "15:15 flat"} hit, paper position closed at ${money.format(price!)}.`);
           }
         }
         let rang = false;
@@ -38,7 +38,7 @@ export default function Monitor() {
           if (!alertRings(a, quotes.get(a.token))) continue;
           a.lastRang = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" });
           rang = true;
-          say(a.type === "time" ? `Alert: ${clock(a.value)} ho gaye.` : `Alert: ${a.symbol} ${a.type === "pct_move" ? `${a.value}% hila` : `${a.type === "above" ? "upar" : "neeche"} ${money.format(a.value)}`}.`);
+          say(a.type === "time" ? `Alert: ${clock(a.value)} reached.` : `Alert: ${a.symbol} ${a.type === "pct_move" ? `${a.value}% move` : `${a.type === "above" ? "above" : "below"} ${money.format(a.value)}`}.`);
         }
         if (rang) saveAlerts(alerts);
         setProblem("");
@@ -54,8 +54,8 @@ export default function Monitor() {
   }, []);
 
   return <>
-    {problem && <p className="notice error" role="alert">Auto exit / alerts abhi nahi chal rahe: {problem}</p>}
+    {problem && <p className="notice error" role="alert">Auto exit and alerts are not running: {problem}</p>}
     {messages.map((m, i) => <p className="notice toast" role="alert" key={`${i}-${m}`}><span>{m}</span>
-      <button type="button" aria-label="Band karein" onClick={() => setMessages((all) => all.filter((_, k) => k !== i))}>×</button></p>)}
+      <button type="button" aria-label="Dismiss" onClick={() => setMessages((all) => all.filter((_, k) => k !== i))}>×</button></p>)}
   </>;
 }

@@ -16,17 +16,17 @@ async function planOption(row: Row, kind: "CE" | "PE"): Promise<OptionPlan> {
   const params = new URLSearchParams({ q: row.name, exchange: "NFO", segment: "options", optionType: kind, near: String(spot) });
   const response = await fetch(`/api/instruments?${params}`);
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || "Option contracts nahi mile.");
+  if (!response.ok) throw new Error(result.error || "No option contracts found.");
   const rows = (result.instruments as Instrument[]).filter((r) => r.expiry_date);
   const today = istStamp(new Date()).slice(0, 10);
   // Skip same-day expiry: premium decay there is extreme.
   const expiry = rows.map((r) => r.expiry_date!).filter((d) => d > today).sort()[0];
   const contract = rows.filter((r) => r.expiry_date === expiry)
     .sort((a, b) => Math.abs(a.strike_price! - spot) - Math.abs(b.strike_price! - spot))[0];
-  if (!contract) throw new Error("Is underlying ka ATM option contract nahi mila.");
+  if (!contract) throw new Error("No ATM option contract found for this underlying.");
   const candles = await fetchCandles(contract, "FIVE_MINUTE", 7);
   const recent = candles.slice(-30);
-  if (recent.length < 30 || recent.filter((c) => c.volume > 0).length < 25) throw new Error(`${contract.symbol}: liquidity/data kam hai, isliye koi level nahi diya.`);
+  if (recent.length < 30 || recent.filter((c) => c.volume > 0).length < 25) throw new Error(`${contract.symbol}: not enough liquidity or data, so no levels are given.`);
   const series = buildSeries(candles);
   const entry = candles[candles.length - 1].close;
   const risk = Math.min(series.atr[series.atr.length - 1] * RULES.stopAtr, entry * 0.3);
@@ -82,7 +82,7 @@ export default function AnalyzePanel({ onConnect }: { onConnect: () => void }) {
 
   async function run() {
     const names = [...new Set(symbols.toUpperCase().split(/[,\s]+/).map((v) => v.replace(/-EQ$/, "")).filter(Boolean))].slice(0, 50);
-    if (!names.length) { setStatus("Kam se kam ek symbol likhein."); return; }
+    if (!names.length) { setStatus("Enter at least one symbol."); return; }
     stop.current = false; setBusy(true); setRows([]); setSelected(null); setOption(null);
     let done = 0, streak = 0;
     const failed: string[] = [];
@@ -94,35 +94,35 @@ export default function AnalyzePanel({ onConnect }: { onConnect: () => void }) {
         const live = mode === "delivery" || Date.now() - Date.parse(result.lastTime) < 11 * 60000;
         return { name, instrument, candles, result, live };
       } catch (reason) {
-        return { name, error: reason instanceof Error ? reason.message : "Analysis fail." };
+        return { name, error: reason instanceof Error ? reason.message : "Analysis failed." };
       }
     };
     for (const name of names) {
       if (stop.current) break;
-      setStatus(`Analyze ho raha hai: ${name} (${done + 1}/${names.length})`);
+      setStatus(`Analyzing: ${name} (${done + 1}/${names.length})`);
       const row = await one(name);
       done += 1;
       setRows((current) => [...current, row]);
       if (row.error) { failed.push(name); streak += 1; } else streak = 0;
-      if (streak >= 5) { setStatus(`Ruk gaya: ${row.error}`); setBusy(false); return; }
+      if (streak >= 5) { setStatus(`Stopped: ${row.error}`); setBusy(false); return; }
     }
     let stillFailed = failed.length;
     for (const name of failed) {
       if (stop.current) break;
-      setStatus(`Dobara koshish: ${name}`);
+      setStatus(`Trying again: ${name}`);
       await new Promise((resolve) => setTimeout(resolve, 3000));
       const row = await one(name);
       if (!row.error) stillFailed -= 1;
       setRows((current) => current.map((r) => (r.name === name ? row : r)));
     }
-    setStatus(`${done - stillFailed} analyze hue${stillFailed ? `, ${stillFailed} ka data nahi mila` : ""}.`);
+    setStatus(`${done - stillFailed} analyzed${stillFailed ? `, no data for ${stillFailed}` : ""}.`);
     setBusy(false);
   }
 
   async function loadOption(row: Row, kind: "CE" | "PE") {
     setOption({ name: row.name, kind, loading: true });
     try { setOption({ name: row.name, kind, plan: await planOption(row, kind) }); }
-    catch (reason) { setOption({ name: row.name, kind, error: reason instanceof Error ? reason.message : "Option plan nahi bana." }); }
+    catch (reason) { setOption({ name: row.name, kind, error: reason instanceof Error ? reason.message : "Could not build the option plan." }); }
   }
 
   const rank = (r: Row) => (r.result && r.result.verdict !== "WAIT" && r.live ? 1 + Math.max(-0.9, r.result.history?.averageR ?? 0) : r.result ? -2 : -3);
@@ -135,7 +135,7 @@ export default function AnalyzePanel({ onConnect }: { onConnect: () => void }) {
       <div className="auth-tabs">
         {(["intraday", "delivery", "fno"] as const).map((t) => <button key={t} type="button" className={tab === t ? "tab active" : "tab"} onClick={() => switchTab(t)} disabled={busy}>{t === "fno" ? "F&O" : t === "intraday" ? "Intraday" : "Delivery"}</button>)}
       </div>
-      <p className="notice">{tab === "delivery" ? "Daily candles. Sirf BUY, hold max 20 trading din." : tab === "intraday" ? "5-minute candles. BUY ya SELL, 15:15 tak exit." : "Underlying ka 5-minute signal; upar ke liye CE, neeche ke liye PE (sirf option kharidna). F&O mein poora premium doobne ka risk hai."}</p>
+      <p className="notice">{tab === "delivery" ? "Daily candles. BUY only, hold up to 20 trading days." : tab === "intraday" ? "5-minute candles. BUY or SELL, exit by 15:15." : "5-minute signal on the underlying: CE for up, PE for down (option buying only). In F&O you can lose the whole premium."}</p>
       <div className="scanner-filters">
         <label>Stocks (max 50)<input value={symbols} onChange={(e) => setSymbols(e.target.value)} /></label>
         <label>Virtual capital (₹)<input type="number" min="1000" value={capital} onChange={(e) => setCapital(e.target.value)} /></label>
@@ -147,44 +147,44 @@ export default function AnalyzePanel({ onConnect }: { onConnect: () => void }) {
       {status && <p className="notice" role="status">{status}</p>}
       {rows.length > 0 && <div className="market-table-wrap"><table className="market-table"><thead><tr><th>Stock</th><th>Signal</th><th>Entry</th><th>Stop-loss</th><th>Target</th><th>Qty</th><th>History</th><th></th></tr></thead><tbody>
         {sorted.map((r) => {
-          if (!r.result) return <tr key={r.name}><td><strong>{r.name}</strong></td><td colSpan={7}>{r.error}</td></tr>;
+          if (!r.result) return <tr key={r.name}><td><strong>{r.name}</strong></td><td colSpan={7} className="row-error">{r.error}</td></tr>;
           const { verdict, levels, history, lastTime } = r.result;
           const show = verdict !== "WAIT" && r.live;
           return <tr key={r.name}>
             <td><strong>{r.name}</strong><span className="symbol">{when(lastTime)}</span></td>
-            <td><span className={"scanner-freshness " + (show ? "fresh" : "closed")}>{r.live ? verdict : "PURANA DATA"}</span></td>
+            <td><span className={"scanner-freshness " + (show ? "fresh" : "closed")}>{r.live ? verdict : "OLD DATA"}</span></td>
             <td>{show ? money.format(levels!.entry) : "—"}</td>
             <td>{show ? money.format(levels!.stop) : "—"}</td>
             <td>{show ? money.format(levels!.target) : "—"}</td>
             <td>{show && tab !== "fno" ? quantityFor(Number(capital), Number(riskPercent), levels!, 1) : "—"}</td>
-            <td>{history && history.samples >= RULES.minSamples ? `${history.winRate.toFixed(0)}% win · ${history.averageR.toFixed(2)}R · ${history.samples} trades` : history ? `Kam data (${history.samples})` : "—"}</td>
+            <td>{history && history.samples >= RULES.minSamples ? `${history.winRate.toFixed(0)}% win · ${history.averageR.toFixed(2)}R · ${history.samples} trades` : history ? `Too little data (${history.samples})` : "—"}</td>
             <td><button type="button" className="refresh-btn" onClick={() => { setSelected(r.name); setOption(null); }}>Chart</button></td>
           </tr>;
         })}
       </tbody></table></div>}
       {current && <div className="scanner-results">
-        <h3>{current.name} · {current.live ? current.result!.verdict : "purana data"}</h3>
+        <h3>{current.name} · {current.live ? current.result!.verdict : "old data"}</h3>
         <Chart row={current} />
         <ul>{current.result!.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
-        {current.result!.verdict !== "WAIT" && current.live && <p className="notice"><strong>Exit:</strong> stop-loss ya target jo pehle lage. {mode === "intraday" ? "Warna 15:15 par nikal jayein." : "Warna 20 trading din baad nikal jayein."} Entry level se price door ja chuka ho to trade chhod dein.</p>}
+        {current.result!.verdict !== "WAIT" && current.live && <p className="notice"><strong>Exit:</strong> at stop-loss or target, whichever comes first. {mode === "intraday" ? "Otherwise exit at 15:15." : "Otherwise exit after 20 trading days."} If the price has moved far from entry, skip the trade.</p>}
         {mode === "intraday" && current.live && current.result!.verdict === "WAIT" && !current.result!.entryClosed && <div className="notice">
-          <strong>Upar:</strong> 5-min candle {money.format(current.result!.watch.above)} ke upar band ho to {tab === "fno" ? "CE" : "BUY"} side dekhein.<br />
-          <strong>Neeche:</strong> {money.format(current.result!.watch.below)} ke neeche band ho to {tab === "fno" ? "PE" : "SELL"} side dekhein.<br />
-          <span className="symbol">Ye sirf level hain, abhi entry nahi. Level tootne par dobara Analyze karein.</span>
+          <strong>Above:</strong> if a 5-min candle closes above {money.format(current.result!.watch.above)}, look at the {tab === "fno" ? "CE" : "BUY"} side.<br />
+          <strong>Below:</strong> if it closes below {money.format(current.result!.watch.below)}, look at the {tab === "fno" ? "PE" : "SELL"} side.<br />
+          <span className="symbol">These are only levels, not an entry yet. Analyze again after a level breaks.</span>
         </div>}
-        {tab === "fno" && (["CE", "PE"] as const).map((kind) => <button key={kind} type="button" className="submit-btn" onClick={() => loadOption(current, kind)} disabled={busy || option?.loading}>{option?.loading && option.kind === kind ? "Dhoondh rahe hain…" : kind === "CE" ? "CE (upar) dekhein" : "PE (neeche) dekhein"}</button>)}
+        {tab === "fno" && (["CE", "PE"] as const).map((kind) => <button key={kind} type="button" className="submit-btn" onClick={() => loadOption(current, kind)} disabled={busy || option?.loading}>{option?.loading && option.kind === kind ? "Searching…" : kind === "CE" ? "View CE (up)" : "View PE (down)"}</button>)}
         {option?.name === current.name && option.error && <p className="notice error">{option.error}</p>}
         {option?.name === current.name && option.plan && <div className="notice">
           {current.result!.verdict !== (option.kind === "CE" ? "BUY" : "SELL") || !current.live || current.result!.entryClosed
-            ? <><span className="negative">Abhi {option.kind} ka signal nahi hai, ye sirf jaankari ke liye hai.</span><br /></> : null}
+            ? <><span className="negative">There is no {option.kind} signal right now; this is for information only.</span><br /></> : null}
           <strong>{option.plan.contract}</strong> · expiry {option.plan.expiry} · lot {option.plan.lot}<br />
           Premium entry {money.format(option.plan.entry)} · SL {money.format(option.plan.stop)} · Target {money.format(option.plan.target)}<br />
-          1 lot capital {money.format(option.plan.capital)} · SL par loss {money.format(option.plan.maxLoss)} (gap par zyada ho sakta hai)<br />
-          {option.plan.maxLoss > (Number(capital) * Number(riskPercent)) / 100 && <span className="negative">Ye 1 lot bhi aapki risk limit se bada hai: BLOCK.</span>}
-          <span className="symbol">Data: {when(option.plan.asOf)}. Option premium par history test nahi hua hai.</span>
+          1 lot capital {money.format(option.plan.capital)} · loss at SL {money.format(option.plan.maxLoss)} (can be larger on a gap)<br />
+          {option.plan.maxLoss > (Number(capital) * Number(riskPercent)) / 100 && <span className="negative">Even 1 lot is above your risk limit: BLOCK.</span>}
+          <span className="symbol">Data: {when(option.plan.asOf)}. No history test has been run on the option premium.</span>
         </div>}
       </div>}
-      <p className="symbol">Ye rule-based signals hain, guarantee ya investment advice nahi. History ke numbers isi stock ke purane candles par isi rule ke hain (0.1% cost kaat kar); aage waisa hi hoga, ye zaroori nahi.</p>
+      <p className="symbol">These are rule-based signals, not a guarantee or investment advice. History numbers show this rule on this stock’s past candles (after 0.1% cost); the future may differ.</p>
     </section>
   );
 }

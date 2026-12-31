@@ -10,7 +10,7 @@ export function onChange(listener: () => void) {
 
 async function userId() {
   const { data } = await db().auth.getSession();
-  if (!data.session) throw new Error("Dobara sign in karein.");
+  if (!data.session) throw new Error("Please sign in again.");
   return data.session.user.id;
 }
 

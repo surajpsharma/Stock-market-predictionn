@@ -95,19 +95,19 @@ export function signalAt(candles: Candle[], s: Series, i: number, mode: Mode): S
     } else if (beyond(c.close, up ? high20 : low20)) {
       trigger = up ? "20-candle high breakout" : "20-candle low breakdown";
     } else if (!beyond(prev.close, s.ema20[i - 1]) && beyond(c.close, prev.close)) {
-      trigger = up ? "EMA20 pullback se wapsi" : "EMA20 pullback se rejection";
+      trigger = up ? "Bounce from EMA20 pullback" : "Rejection at EMA20 pullback";
     }
     if (!trigger) continue;
 
-    const reasons = [trigger, up ? "Trend upar (EMA20 > EMA50)" : "Trend neeche (EMA20 < EMA50)"];
+    const reasons = [trigger, up ? "Uptrend (EMA20 > EMA50)" : "Downtrend (EMA20 < EMA50)"];
     let score = 0, checks = 0;
     const check = (ok: boolean, text: string) => { checks += 1; if (ok) { score += 1; reasons.push(text); } };
     const rsi = s.rsi[i];
-    check(up ? rsi >= 50 && rsi <= 72 : rsi <= 50 && rsi >= 28, `RSI ${rsi.toFixed(0)} momentum ke saath`);
+    check(up ? rsi >= 50 && rsi <= 72 : rsi <= 50 && rsi >= 28, `RSI ${rsi.toFixed(0)} supports momentum`);
     const ratio = s.volumeRatio[i];
     if (ratio !== null) check(ratio >= 1.3, `Volume ${ratio.toFixed(1)}x average`);
     const vwap = s.vwap[i];
-    if (mode === "intraday" && vwap !== null) check(beyond(c.close, vwap), up ? "Price VWAP ke upar" : "Price VWAP ke neeche");
+    if (mode === "intraday" && vwap !== null) check(beyond(c.close, vwap), up ? "Price above VWAP" : "Price below VWAP");
     // At most one filter may fail.
     if (score >= Math.max(1, checks - 1)) return { side, trigger, reasons, score: checks ? score / checks : 0 };
   }
@@ -164,11 +164,11 @@ export type Analysis = {
 };
 
 export function analyze(candles: Candle[], mode: Mode): Analysis {
-  if (candles.length <= RULES.warmup) throw new Error("Analysis ke liye kam se kam 56 candles chahiye.");
+  if (candles.length <= RULES.warmup) throw new Error("Analysis needs at least 56 candles.");
   candles.forEach((c, i) => {
     const bad = [c.open, c.high, c.low, c.close].some((p) => !Number.isFinite(p) || p <= 0) || c.high < c.low ||
       (i > 0 && Date.parse(candles[i - 1].timestamp) >= Date.parse(c.timestamp));
-    if (bad) throw new Error("Candle data invalid hai.");
+    if (bad) throw new Error("Candle data is invalid.");
   });
   const s = buildSeries(candles);
   const i = candles.length - 1;
@@ -180,18 +180,18 @@ export function analyze(candles: Candle[], mode: Mode): Analysis {
     entryClosed: mode === "intraday" && s.bars[i].minute > 885,
   };
   if (!signal) {
-    const trend = s.ema20[i] > s.ema50[i] ? "upar" : "neeche";
+    const trend = s.ema20[i] > s.ema50[i] ? "up" : "down";
     return { ...base, verdict: "WAIT", signalSide: null, levels: null, history: null,
       reasons: [base.entryClosed
-        ? "2:45 PM ke baad naya intraday entry nahi diya jata. Kal 9:30 ke baad Analyze karein."
-        : `Abhi koi naya entry trigger nahi. Trend ${trend}, RSI ${s.rsi[i].toFixed(0)}.`] };
+        ? "No new intraday entry after 2:45 PM. Analyze again after 9:30 on the next trading day."
+        : `No new entry trigger right now. Trend ${trend}, RSI ${s.rsi[i].toFixed(0)}.`] };
   }
   const history = replayHistory(candles, s, mode, signal.side);
   const reasons = [...signal.reasons];
   let verdict: Verdict = signal.side;
   if (history.samples >= RULES.minSamples && history.averageR <= 0) {
     verdict = "WAIT";
-    reasons.push("Signal bana hai, par is stock par yahi rule pehle loss mein raha, isliye WAIT.");
+    reasons.push("There is a signal, but this rule has lost on this stock before, so WAIT.");
   }
   return { ...base, verdict, signalSide: signal.side, reasons, levels: levels(signal.side, candles[i].close, s.atr[i]), history };
 }
