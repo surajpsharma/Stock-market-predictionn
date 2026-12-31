@@ -41,17 +41,17 @@ function Chart({ row }: { row: Row }) {
   const values = candles.flatMap((c) => [c.high, c.low]).concat(plan ? [plan.stop, plan.target] : []);
   const max = Math.max(...values), min = Math.min(...values);
   const y = (price: number) => 10 + ((max - price) / (max - min || 1)) * 220;
-  const lines = plan ? ([["Entry", plan.entry, "#e8c268"], ["Stop", plan.stop, "#f06a6a"], ["Target", plan.target, "#4fd18b"]] as const) : [];
+  const lines = plan ? ([["Entry", plan.entry, "#a86a12"], ["Stop", plan.stop, "#c23b32"], ["Target", plan.target, "#12805c"]] as const) : [];
   return (
     <svg viewBox="0 0 560 240" role="img" aria-label={`${row.name} candlestick chart`} style={{ width: "100%", height: "auto" }}>
       {candles.map((c, i) => {
-        const x = 4 + i * 6.3, color = c.close >= c.open ? "#4fd18b" : "#f06a6a";
+        const x = 4 + i * 6.3, color = c.close >= c.open ? "#12805c" : "#c23b32";
         return <g key={c.timestamp} stroke={color} fill={color}>
           <line x1={x + 2} x2={x + 2} y1={y(c.high)} y2={y(c.low)} />
           <rect x={x} width={4} y={y(Math.max(c.open, c.close))} height={Math.max(1, Math.abs(y(c.open) - y(c.close)))} />
         </g>;
       })}
-      <polyline fill="none" stroke="#6ea8fe" strokeWidth="1.5" points={ema.map((v, i) => `${6 + i * 6.3},${y(v)}`).join(" ")} />
+      <polyline fill="none" stroke="#3569c9" strokeWidth="1.5" points={ema.map((v, i) => `${6 + i * 6.3},${y(v)}`).join(" ")} />
       {lines.map(([label, price, color]) => <g key={label}>
         <line x1="0" x2="560" y1={y(price)} y2={y(price)} stroke={color} strokeDasharray="5 4" />
         <text x="508" y={y(price) - 3} fill={color} fontSize="11">{label}</text>

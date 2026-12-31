@@ -24,7 +24,7 @@ function Chart({ candles, trades, forming }: { candles: Candle[]; trades: LiveTr
   const shown = candles.slice(offset);
   const trade = trades.at(-1);
   const open = trade && !trade.exitReason ? trade : undefined;
-  const lines = open ? ([["Entry", open.plan.entry, "#e8c268"], ["Stop", open.plan.stop, "#f06a6a"], ["Target", open.plan.target, "#4fd18b"]] as const) : [];
+  const lines = open ? ([["Entry", open.plan.entry, "#a86a12"], ["Stop", open.plan.stop, "#c23b32"], ["Target", open.plan.target, "#12805c"]] as const) : [];
   const values = shown.flatMap((c) => [c.high, c.low]).concat(lines.map((l) => l[1]));
   const max = Math.max(...values), min = Math.min(...values);
   const y = (price: number) => 24 + ((max - price) / (max - min || 1)) * 312;
@@ -37,7 +37,7 @@ function Chart({ candles, trades, forming }: { candles: Candle[]; trades: LiveTr
   return (
     <svg viewBox="0 0 400 370" role="img" aria-label="Live candlestick chart" style={{ width: "100%", height: "auto" }}>
       {shown.map((c, i) => {
-        const at = x(offset + i), color = c.close >= c.open ? "#4fd18b" : "#f06a6a";
+        const at = x(offset + i), color = c.close >= c.open ? "#12805c" : "#c23b32";
         const live = forming && offset + i === candles.length - 1;
         return <g key={c.timestamp} stroke={color} fill={color} opacity={live ? 0.65 : 1}>
           <line x1={at + 2} x2={at + 2} y1={y(c.high)} y2={y(c.low)} />
@@ -49,11 +49,11 @@ function Chart({ candles, trades, forming }: { candles: Candle[]; trades: LiveTr
         <text x="398" y={y(price) - 3} fill={color} fontSize="11" textAnchor="end">{label} {price.toFixed(1)}</text>
       </g>)}
       {trades.map((t) => <g key={t.entryIndex}>
-        {tag(t.entryIndex, t.side === "BUY" ? "▲B" : "▼S", "#e8c268", t.side === "BUY")}
-        {t.exitIndex !== undefined && tag(t.exitIndex, "✕", t.exitReason === "target" ? "#4fd18b" : "#f06a6a", t.side === "SELL")}
+        {tag(t.entryIndex, t.side === "BUY" ? "▲B" : "▼S", "#a86a12", t.side === "BUY")}
+        {t.exitIndex !== undefined && tag(t.exitIndex, "✕", t.exitReason === "target" ? "#12805c" : "#c23b32", t.side === "SELL")}
       </g>)}
-      {shown.length > 0 && <text x="0" y="366" fill="#8b9bb0" fontSize="11">{time(shown[0].timestamp)}</text>}
-      {shown.length > 0 && <text x="398" y="366" fill="#8b9bb0" fontSize="11" textAnchor="end">{time(shown[shown.length - 1].timestamp)}</text>}
+      {shown.length > 0 && <text x="0" y="366" fill="#5b6b66" fontSize="11">{time(shown[0].timestamp)}</text>}
+      {shown.length > 0 && <text x="398" y="366" fill="#5b6b66" fontSize="11" textAnchor="end">{time(shown[shown.length - 1].timestamp)}</text>}
     </svg>
   );
 }

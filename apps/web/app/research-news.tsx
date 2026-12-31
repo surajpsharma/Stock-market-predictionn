@@ -126,8 +126,6 @@ export default function ResearchNews() {
 
   return (
     <section className="scanner-results" aria-label="India market research feeds">
-      <h2>India Market Research Radar</h2>
-      <p className="notice">Research sources are shown separately. News headlines come from third-party publishers; exchange filings link to NSE&apos;s official RSS disclosures. Neither feed is an AI-generated buy/sell signal.</p>
       <div className="scanner-actions" role="group" aria-label="Research source">
         <button className={tab === "headlines" ? "primary-button" : "secondary-button"} type="button" onClick={() => { setTab("headlines"); setError(""); }}>Market headlines</button>
         <button className={tab === "filings" ? "primary-button" : "secondary-button"} type="button" onClick={() => { setTab("filings"); setError(""); }}>NSE announcements</button>

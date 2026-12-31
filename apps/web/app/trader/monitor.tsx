@@ -55,6 +55,7 @@ export default function Monitor() {
 
   return <>
     {problem && <p className="notice error" role="alert">Auto exit / alerts abhi nahi chal rahe: {problem}</p>}
-    {messages.map((m, i) => <p className="notice" role="alert" key={`${i}-${m}`}>{m}</p>)}
+    {messages.map((m, i) => <p className="notice toast" role="alert" key={`${i}-${m}`}><span>{m}</span>
+      <button type="button" aria-label="Band karein" onClick={() => setMessages((all) => all.filter((_, k) => k !== i))}>×</button></p>)}
   </>;
 }
