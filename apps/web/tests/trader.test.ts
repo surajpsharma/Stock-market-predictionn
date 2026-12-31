@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { dayTrades } from "../app/analysis-engine.ts";
 import { alertRings, checkEntry, checkRisk, DEFAULT_LIMITS, exitSignal, fullSessions, pastTrades, planExit, scanDaily, simulate, sizeTrade, type Candle, type Position } from "../app/trader/engine.ts";
 
 const at = (day: string, bar: number) => new Date(Date.parse(`${day}T09:15:00+05:30`) + bar * 300000).toISOString();
@@ -64,4 +65,17 @@ test("alerts ring once a day and the scanner finds a breakout", () => {
   assert.equal(alertRings({ ...a, lastRang: day }, { ltp: 101 }, now), false);
   const daily = Array.from({ length: 40 }, (_, i) => candle(at(day, i), i === 39 ? 120 : 100 + (i % 2)));
   assert.ok(scanDaily(daily).includes("breakout_20d"));
+});
+
+test("live chart: entry on the next candle after a signal, exit when the forming candle touches the stop", () => {
+  const bars: Candle[] = [];
+  for (let i = 0; i < 75; i += 1) bars.push(candle(at("2026-12-28", i), 100 + i * 0.01));
+  [101, 101.1, 101.2, 101.4, 103].forEach((c, i) => bars.push(candle(at(day, i), c, c + 0.1, c - 0.1, i === 4 ? 900 : 100)));
+  const forming = candle(at(day, 5), 103.1);
+  const [open] = dayTrades(bars, forming);
+  assert.equal(open.side, "BUY");
+  assert.equal(open.plan.entry, 103.1);
+  assert.equal(open.exitReason, undefined);
+  const [done] = dayTrades(bars, { ...forming, low: open.plan.stop - 1 });
+  assert.equal(done.exitReason, "stop");
 });

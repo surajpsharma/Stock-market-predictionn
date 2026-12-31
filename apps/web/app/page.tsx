@@ -9,8 +9,9 @@ import TradeDesk from "./trader/desk";
 import Portfolio from "./trader/portfolio";
 import Alerts from "./trader/alerts";
 import Monitor from "./trader/monitor";
+import LiveChart from "./trader/live";
 
-type View = "analyze" | "scanner" | "trade" | "paper" | "alerts" | "research";
+type View = "live" | "analyze" | "scanner" | "trade" | "paper" | "alerts" | "research";
 type AuthView = "login" | "signup";
 type UserProfile = { email?: string };
 
@@ -24,6 +25,7 @@ function getSupabase() {
 }
 
 const navigation: { id: View; label: string; icon: string; group: string }[] = [
+  { id: "live", label: "Live chart", icon: "⌁", group: "WORKSPACE" },
   { id: "analyze", label: "Analyze (Buy / Sell)", icon: "◎", group: "WORKSPACE" },
   { id: "scanner", label: "Scanner", icon: "⌕", group: "TRADE" },
   { id: "trade", label: "Trade plan", icon: "◷", group: "TRADE" },
@@ -33,6 +35,7 @@ const navigation: { id: View; label: string; icon: string; group: string }[] = [
 ];
 
 const pageCopy: Record<View, { eyebrow: string; title: string; description: string }> = {
+  live: { eyebrow: "LIVE CANDLES", title: "Live chart", description: "Chalti candle par entry, stop-loss, target aur exit." },
   analyze: { eyebrow: "ONE CLICK ANALYSIS", title: "Analyze", description: "Intraday, delivery aur F&O ke liye entry, stop-loss, target aur history." },
   scanner: { eyebrow: "CHART SCANNER", title: "Scanner", description: "Breakout, flag aur oversold setup wale stocks." },
   trade: { eyebrow: "ENTRY · EXIT · TIME MACHINE · RISK", title: "Trade plan", description: "Ek stock, ek plan: entry se paper order tak." },
@@ -43,7 +46,7 @@ const pageCopy: Record<View, { eyebrow: string; title: string; description: stri
 
 export default function Home() {
   const [authView, setAuthView] = useState<AuthView>("login");
-  const [activeView, setActiveView] = useState<View>("analyze");
+  const [activeView, setActiveView] = useState<View>("live");
   const [picked, setPicked] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -223,6 +226,7 @@ export default function Home() {
               <div className="simulation-banner"><span className="banner-icon">✓</span><div><strong>Simulation environment</strong><p>Market data is read-only. No real buy/sell orders are sent from BharatTrader AI.</p></div></div>
 
               <Monitor />
+              {activeView === "live" && <LiveChart />}
               {activeView === "analyze" && <AnalyzePanel onConnect={connectAngelOne} />}
               {activeView === "scanner" && <Scanner onPick={(symbol) => { setPicked(symbol); setActiveView("trade"); }} />}
               {activeView === "trade" && <TradeDesk key={picked} initialSymbol={picked} />}

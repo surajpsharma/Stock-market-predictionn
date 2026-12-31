@@ -201,3 +201,45 @@ export function quantityFor(capital: number, riskPercent: number, plan: Levels, 
   const units = Math.min(Math.floor((capital * riskPercent) / 100 / plan.risk), Math.floor(capital / plan.entry));
   return Math.floor(units / lot) * lot;
 }
+
+export type LiveTrade = {
+  side: Side; trigger: string; entryIndex: number; plan: Levels;
+  exitIndex?: number; exitPrice?: number; exitReason?: "stop" | "target" | "time";
+};
+
+/**
+ * Today's intraday trades on the chart. Signals come from closed candles only; the entry is the next
+ * candle's open. `forming` is the candle still being built: it can hit a stop or target, never signal.
+ */
+export function dayTrades(closed: Candle[], forming?: Candle): LiveTrade[] {
+  const candles = forming ? [...closed, forming] : closed;
+  if (closed.length <= RULES.warmup) return [];
+  const s = buildSeries(candles);
+  const day = s.bars[candles.length - 1].day;
+  const trades: LiveTrade[] = [];
+  let i = RULES.warmup;
+  while (i < closed.length) {
+    const signal = s.bars[i].day === day ? signalAt(candles, s, i, "intraday") : null;
+    if (!signal) { i += 1; continue; }
+    const start = i + 1;
+    if (start >= candles.length || s.bars[start].day !== day) break;
+    const trade: LiveTrade = { side: signal.side, trigger: signal.trigger, entryIndex: start, plan: levels(signal.side, candles[start].open, s.atr[i]) };
+    const up = signal.side === "BUY";
+    let j = start;
+    for (; j < candles.length; j += 1) {
+      const c = candles[j];
+      if (up ? c.low <= trade.plan.stop : c.high >= trade.plan.stop) {
+        trade.exitPrice = up ? Math.min(c.open, trade.plan.stop) : Math.max(c.open, trade.plan.stop); trade.exitReason = "stop";
+      } else if (up ? c.high >= trade.plan.target : c.low <= trade.plan.target) {
+        trade.exitPrice = trade.plan.target; trade.exitReason = "target";
+      } else if (j < closed.length && s.bars[j].minute >= 910) {
+        trade.exitPrice = c.close; trade.exitReason = "time";
+      }
+      if (trade.exitReason) { trade.exitIndex = j; break; }
+    }
+    trades.push(trade);
+    if (!trade.exitReason) break;
+    i = j + 1;
+  }
+  return trades;
+}
