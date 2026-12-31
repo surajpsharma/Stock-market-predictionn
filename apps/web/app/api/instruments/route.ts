@@ -43,7 +43,16 @@ export async function GET(request: NextRequest) {
   endpoint.searchParams.set("order", "expiry_date.asc.nullslast,symbol.asc");
   endpoint.searchParams.set("limit", String(limitValue));
 
-  if (rawQuery) endpoint.searchParams.set("or", `(symbol.ilike.${rawQuery}*,name.ilike.${rawQuery}*)`);
+  // Option chain lookup: exact underlying, unexpired, strikes within 10% of the given price.
+  const near = Number(params.get("near") ?? 0);
+  if (near > 0 && segment === "options") {
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+    endpoint.searchParams.set("name", `eq.${rawQuery}`);
+    endpoint.searchParams.set("expiry_date", `gte.${today}`);
+    endpoint.searchParams.append("strike_price", `gte.${near * 0.9}`);
+    endpoint.searchParams.append("strike_price", `lte.${near * 1.1}`);
+    endpoint.searchParams.set("limit", "200");
+  } else if (rawQuery) endpoint.searchParams.set("or", `(symbol.ilike.${rawQuery}*,name.ilike.${rawQuery}*)`);
   if (exchange) endpoint.searchParams.set("exchange", `eq.${exchange}`);
   if (segment) endpoint.searchParams.set("segment", `eq.${segment}`);
   if (optionType) endpoint.searchParams.set("option_type", `eq.${optionType}`);

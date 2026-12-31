@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   description: "Indian market intelligence and paper trading research platform",
 };
 
+export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" as const, themeColor: "#ffffff" };
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">

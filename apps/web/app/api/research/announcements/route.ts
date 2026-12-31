@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { parseNseDate } from "../../../nse-date";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ function readTag(item: string, name: string) {
 function safeNseUrl(value: string) {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && (url.hostname === "nseindia.com" || url.hostname.endsWith(".nseindia.com"))
+    return url.protocol === "https:" && /(^|\.)nseindia\.(com|in)$/.test(url.hostname)
       ? url.toString()
       : null;
   } catch {
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest) {
         const description = readTag(item, "description");
         const link = safeNseUrl(readTag(item, "link"));
         const pubDate = readTag(item, "pubDate");
-        const timestamp = Date.parse(pubDate);
+        const timestamp = parseNseDate(pubDate);
         return {
           title,
           summary: description.slice(0, 700),

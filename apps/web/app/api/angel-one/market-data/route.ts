@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { networkInterfaces } from "node:os";
 import { NextRequest, NextResponse } from "next/server";
+import { isAngelOwner } from "../owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -53,7 +54,7 @@ async function verifyUser(request: NextRequest) {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data, error } = await supabase.auth.getUser(accessToken);
-  return !error && Boolean(data.user);
+  return !error && isAngelOwner(data.user?.email);
 }
 
 function headersFor(jwt: string) {
@@ -97,7 +98,7 @@ function parseIstDate(value: unknown): Date | null {
 }
 
 export async function POST(request: NextRequest) {
-  if (!(await verifyUser(request))) return jsonError("Please sign in again to use Angel One market data.", 401);
+  if (!(await verifyUser(request))) return jsonError("Sign in with the owner account to use Angel One market data.", 401);
   const jwt = request.cookies.get("angel_one_session")?.value;
   if (!jwt) return jsonError("Angel One is not connected. Connect your broker account first.", 401);
 
@@ -157,19 +158,31 @@ export async function POST(request: NextRequest) {
       const daySpan = Math.ceil((toDate.getTime() - fromDate.getTime()) / 86400000);
       if (daySpan > INTERVAL_MAX_DAYS[interval]) return jsonError(`This interval allows at most ${INTERVAL_MAX_DAYS[interval]} days per request.`, 400);
       if (toDate.getTime() > Date.now() + 60_000) return jsonError("The end date cannot be in the future.", 400);
-      await pace("candles", 1800);
-      const response = await fetch(CANDLE_URL, {
-        method: "POST", headers,
-        body: JSON.stringify({
-          exchange, symboltoken: token, interval,
-          fromdate: input.fromDate, todate: input.toDate,
-        }),
-        cache: "no-store", signal: AbortSignal.timeout(20000),
-      });
-      const payload: unknown = await response.json().catch(() => null);
-      if (!response.ok || !payload || typeof payload !== "object" || (payload as Record<string, unknown>).status !== true) {
-        return jsonError("Angel One historical data request failed. Check the token, date range and broker API access.", 502);
+      // Angel One rejects bursts of historical requests, so retry twice with a longer gap.
+      let payload: unknown = null;
+      let failure = "";
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await pace("candles", 1800);
+        const response = await fetch(CANDLE_URL, {
+          method: "POST", headers,
+          body: JSON.stringify({
+            exchange, symboltoken: token, interval,
+            fromdate: input.fromDate, todate: input.toDate,
+          }),
+          cache: "no-store", signal: AbortSignal.timeout(20000),
+        });
+        const text = await response.text();
+        try { payload = JSON.parse(text); } catch { payload = null; }
+        const body = (payload ?? {}) as Record<string, unknown>;
+        if (response.ok && body.status === true) { failure = ""; break; }
+        const reason = typeof body.message === "string" ? body.message : text;
+        failure = `HTTP ${response.status} ${String(body.errorcode ?? "")} ${reason}`.replace(/\s+/g, " ").trim().slice(0, 160);
+        console.warn("Angel One candle request failed:", exchange, token, failure);
+        // Retrying at once only extends a rate limit; the browser waits and asks again.
+        if (/access rate/i.test(failure)) return jsonError("Angel One is limiting requests. Wait a minute and try again.", 429);
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 2500 * (attempt + 1)));
       }
+      if (failure) return jsonError(`Angel One historical data request failed (${failure}).`, 502);
       const rows = (payload as Record<string, unknown>).data;
       if (!Array.isArray(rows)) return jsonError("Angel One returned an invalid candle response.", 502);
       const candles = rows.map((row: unknown) => {

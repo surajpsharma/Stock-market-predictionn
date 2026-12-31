@@ -1,262 +1,234 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
-import MarketWatch from "./market-watch";
-import MarketScanner from "./market-scanner";
-import InstrumentExplorer from "./instrument-explorer";
-import AngelOneMarketData from "./angel-one-market-data";
-import PaperPortfolio from "./paper-portfolio";
-import BacktestingLab from "./backtesting-lab";
+import type { User } from "@supabase/supabase-js";
+import AnalyzePanel from "./analyze-panel";
+import MlPanel from "./ml/ml-panel";
 import ResearchNews from "./research-news";
+import Alerts from "./trader/alerts";
+import { db, errorText } from "./trader/data";
+import TradeDesk from "./trader/desk";
+import { marketOpen } from "./trader/engine";
+import LiveChart from "./trader/live";
+import Monitor from "./trader/monitor";
+import Portfolio from "./trader/portfolio";
+import Scanner from "./trader/scanner";
 
-type View = "overview" | "scanner" | "instruments" | "charts" | "research" | "paper" | "backtesting";
-type AuthView = "login" | "signup";
-type UserProfile = { email?: string };
+const PAGES = {
+  home: { label: "Home", icon: "⌂", title: "Home", help: "" },
+  live: { label: "Live chart", icon: "⌁", title: "Live chart", help: "Entry, stop-loss, target and exit on the live candle." },
+  analyze: { label: "Signals", icon: "◎", title: "Signals", help: "Check many stocks at once: intraday, delivery or F&O." },
+  scanner: { label: "Find stocks", icon: "⌕", title: "Find stocks", help: "Stocks that have a setup right now." },
+  trade: { label: "Trade plan", icon: "✎", title: "Trade plan", help: "A full plan for one stock, then a paper order." },
+  paper: { label: "Portfolio", icon: "▤", title: "Paper portfolio", help: "Your virtual-money trades." },
+  alerts: { label: "Alerts", icon: "♪", title: "Alerts", help: "Reminders on a price or time." },
+  ml: { label: "ML forecast", icon: "✧", title: "ML forecast", help: "The model's estimate, and how often it was right." },
+  research: { label: "News", icon: "✉", title: "News and filings", help: "Headlines and official NSE filings." },
+  more: { label: "More", icon: "☰", title: "More tools", help: "" },
+  account: { label: "Account", icon: "☺", title: "Account", help: "" },
+} as const;
+type View = keyof typeof PAGES;
 
-let supabase: SupabaseClient | null = null;
-function getSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("Supabase is not configured. Please contact the administrator.");
-  if (!supabase) supabase = createClient(url, key);
-  return supabase;
-}
+const SIDEBAR: View[] = ["home", "live", "analyze", "scanner", "trade", "paper", "alerts", "ml", "research", "account"];
+const TABS: View[] = ["home", "live", "trade", "paper", "more"];
+const TOOLS: View[] = ["live", "analyze", "scanner", "trade", "paper", "alerts", "ml", "research"];
+const MORE: View[] = ["analyze", "scanner", "alerts", "ml", "research", "account"];
 
-const navigation: { id: View; label: string; icon: string; group: string }[] = [
-  { id: "overview", label: "Overview", icon: "◫", group: "WORKSPACE" },
-  { id: "scanner", label: "Market scanner", icon: "⌕", group: "MARKETS" },
-  { id: "instruments", label: "Instrument explorer", icon: "▤", group: "MARKETS" },
-  { id: "charts", label: "Charts & candles", icon: "⌁", group: "MARKETS" },
-  { id: "research", label: "AI research", icon: "✳", group: "INTELLIGENCE" },
-  { id: "paper", label: "Paper portfolio", icon: "▣", group: "SIMULATION" },
-  { id: "backtesting", label: "Backtesting lab", icon: "◷", group: "SIMULATION" },
-];
-
-const pageCopy: Record<View, { eyebrow: string; title: string; description: string }> = {
-  overview: { eyebrow: "MARKET OVERVIEW", title: "Your market workspace", description: "A single place to monitor Indian markets, explore instruments and research setups." },
-  scanner: { eyebrow: "DISCOVER OPPORTUNITIES", title: "Market scanner", description: "Search contracts and inspect quote snapshots. Movers are shown only when freshness checks pass." },
-  instruments: { eyebrow: "CONTRACT MASTER", title: "Instrument explorer", description: "Find supported equities, indices, futures and options from the synced Angel One instrument master." },
-  charts: { eyebrow: "PRICE HISTORY", title: "Charts & candle data", description: "Explore NIFTY 50 historical candlesticks across intraday and daily timeframes, sourced directly from Angel One." },
-  research: { eyebrow: "INTELLIGENCE WORKSPACE", title: "AI research", description: "Research tools will be enabled only when their source data, methodology and limitations are visible." },
-  paper: { eyebrow: "SIMULATION ONLY", title: "Paper portfolio", description: "A virtual trading workspace. No real orders or broker execution." },
-  backtesting: { eyebrow: "STRATEGY VALIDATION", title: "Backtesting lab", description: "Test strategies on historical data with costs, drawdown and out-of-sample evaluation." },
+const viewFromHash = (): View => {
+  const name = window.location.hash.slice(1);
+  return name in PAGES ? (name as View) : "home";
 };
 
+function ToolList({ views, open }: { views: View[]; open: (view: View) => void }) {
+  return (
+    <ul className="tool-list">
+      {views.map((id) => <li key={id}>
+        <button type="button" onClick={() => open(id)}>
+          <span className="tool-icon" aria-hidden="true">{PAGES[id].icon}</span>
+          <span><strong>{PAGES[id].title}</strong><small>{PAGES[id].help || "Email, Angel One and log out"}</small></span>
+          <span aria-hidden="true">›</span>
+        </button>
+      </li>)}
+    </ul>
+  );
+}
+
 export default function Home() {
-  const [authView, setAuthView] = useState<AuthView>("login");
-  const [activeView, setActiveView] = useState<View>("overview");
+  const [authView, setAuthView] = useState<"login" | "signup">("login");
+  const [view, setView] = useState<View>("home");
+  const [picked, setPicked] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [user, setUser] = useState<UserProfile | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [configured, setConfigured] = useState(true);
-  const [angelBusy, setAngelBusy] = useState(false);
-  const [angelMessage, setAngelMessage] = useState("");
-  const [angelProfile, setAngelProfile] = useState<Record<string, unknown> | null>(null);
+  const [angel, setAngel] = useState<{ busy: boolean; connected: boolean; message: string }>({ busy: false, connected: false, message: "" });
 
   useEffect(() => {
-    try {
-      const client = getSupabase();
-      client.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null));
-      const { data: listener } = client.auth.onAuthStateChange((_event, session) => {
-        setUser(session?.user ?? null);
-      });
-      return () => listener.subscription.unsubscribe();
-    } catch (error) {
-      setConfigured(false);
-      setMessage(error instanceof Error ? error.message : "Authentication configuration error.");
-    }
+    const sync = () => { setView(viewFromHash()); setAngel((current) => ({ ...current, message: "" })); window.scrollTo(0, 0); };
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
   }, []);
+
+  useEffect(() => {
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+      setMessage("Login is not set up. Check the deployment's environment variables.");
+      setReady(true);
+      return;
+    }
+    db().auth.getSession().then(({ data }) => { setUser(data.session?.user ?? null); setReady(true); });
+    const { data: listener } = db().auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  const open = (next: View) => { window.location.hash = next; };
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
-    setMessage("");
+    setBusy(true); setMessage("");
     try {
-      const client = getSupabase();
-      if (authView === "signup") {
-        const { data, error } = await client.auth.signUp({ email: email.trim(), password });
-        if (error) throw error;
-        if (data.session) {
-          setUser(data.user);
-          setMessage("Account created. You are signed in.");
-        } else {
-          setMessage("Account created. If email confirmation is enabled in Supabase, check your inbox.");
-        }
-      } else {
-        const { data, error } = await client.auth.signInWithPassword({ email: email.trim(), password });
-        if (error) throw error;
-        setUser(data.user);
-        setMessage("Signed in successfully.");
-      }
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not complete authentication.");
+      const credentials = { email: email.trim(), password };
+      const { data, error } = authView === "signup" ? await db().auth.signUp(credentials) : await db().auth.signInWithPassword(credentials);
+      if (error) throw error;
+      if (!data.session) setMessage("Account created. Open the confirmation link in your email.");
+      setPassword("");
+    } catch (reason) {
+      setMessage(errorText(reason));
     } finally {
       setBusy(false);
     }
   }
 
   async function connectAngelOne() {
-    setAngelBusy(true);
-    setAngelMessage("");
+    setAngel((a) => ({ ...a, busy: true, message: "" }));
     try {
-      const { data, error } = await getSupabase().auth.getSession();
-      if (error || !data.session?.access_token) throw new Error("Please sign in again before connecting Angel One.");
-      const response = await fetch("/api/angel-one/connect", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${data.session.access_token}` },
-      });
+      const { data } = await db().auth.getSession();
+      if (!data.session) throw new Error("Please sign in again.");
+      const response = await fetch("/api/angel-one/connect", { method: "POST", headers: { Authorization: `Bearer ${data.session.access_token}` } });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Angel One connection failed.");
-      setAngelProfile(result.profile ?? {});
-      setAngelMessage(result.message || "Angel One connection verified.");
-    } catch (error) {
-      setAngelMessage(error instanceof Error ? error.message : "Angel One connection failed.");
-      setAngelProfile(null);
-    } finally {
-      setAngelBusy(false);
+      if (!response.ok) throw new Error(result.error || "Could not connect to Angel One.");
+      setAngel({ busy: false, connected: true, message: "Angel One connected. It only reads data and never places orders." });
+    } catch (reason) {
+      setAngel({ busy: false, connected: false, message: errorText(reason) });
     }
   }
 
   async function signOut() {
-    setBusy(true);
+    setBusy(true); setMessage("");
     try {
-      const client = getSupabase();
-      const { data: sessionData } = await client.auth.getSession();
-      if (sessionData.session?.access_token) {
-        await fetch("/api/angel-one/connect", {
-          method: "DELETE",
-          headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
-        }).catch(() => undefined);
+      const { data } = await db().auth.getSession();
+      if (data.session) {
+        await fetch("/api/angel-one/connect", { method: "DELETE", headers: { Authorization: `Bearer ${data.session.access_token}` } }).catch(() => undefined);
       }
-      const { error } = await client.auth.signOut();
+      const { error } = await db().auth.signOut();
       if (error) throw error;
-      setAngelProfile(null);
-      setUser(null);
-      setActiveView("overview");
-      setMessage("You have signed out.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not sign out.");
+      setAngel({ busy: false, connected: false, message: "" });
+      open("home");
+    } catch (reason) {
+      setMessage(errorText(reason));
     } finally {
       setBusy(false);
     }
   }
 
-  const currentPage = pageCopy[activeView];
+  const brand = <div className="brand"><span className="brand-mark" aria-hidden="true">B</span>BharatTrader</div>;
+
+  if (!ready) return <main className="auth-page">{brand}</main>;
+
+  if (!user) {
+    return (
+      <main className="auth-page">
+        {brand}
+        <h1>Understand a stock, and practise with virtual money first.</h1>
+        <form className="card auth-card" onSubmit={submit}>
+          <div className="segmented">
+            <button type="button" className={authView === "login" ? "active" : ""} onClick={() => { setAuthView("login"); setMessage(""); }}>Log in</button>
+            <button type="button" className={authView === "signup" ? "active" : ""} onClick={() => { setAuthView("signup"); setMessage(""); }}>New account</button>
+          </div>
+          <label htmlFor="email">Email</label>
+          <input id="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@gmail.com" />
+          <label htmlFor="password">Password</label>
+          <input id="password" type="password" autoComplete={authView === "login" ? "current-password" : "new-password"} minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" />
+          <button className="submit-btn" type="submit" disabled={busy}>{busy ? "Please wait…" : authView === "login" ? "Sign in" : "Create account"}</button>
+          {message && <p className="notice" role="status">{message}</p>}
+        </form>
+        <p className="muted">No real orders are placed. No profit is guaranteed.</p>
+      </main>
+    );
+  }
+
+  const name = user.email?.split("@")[0] ?? "";
+  const page = PAGES[view];
+  const tab = TABS.includes(view) ? view : "more";
+  const connectButton = <button type="button" className="outline-btn" onClick={() => void connectAngelOne()} disabled={angel.busy}>{angel.busy ? "Connecting…" : angel.connected ? "Reconnect" : "Connect Angel One"}</button>;
 
   return (
-    <main className="app-shell">
-      {!user ? (
-        <>
-          <header className="auth-topbar">
-            <div className="brand"><span className="brand-mark">B</span><span>BharatTrader <b>AI</b></span></div>
-            <span className="mode">PAPER TRADING ONLY · LIVE ORDERS DISABLED</span>
-          </header>
-          <section className="auth-wrap">
-            <div className="auth-copy">
-              <p className="eyebrow">INDIAN MARKET INTELLIGENCE</p>
-              <h1>Research with data.<br /><em>Trade in simulation.</em></h1>
-              <p className="intro">A focused workspace for Indian equities, indices and derivatives — with transparent data quality, risk checks and evidence-led research.</p>
-              <div className="trust-list"><span>✓ No live order placement</span><span>✓ Paper-trading first</span><span>✓ Private account workspace</span></div>
-            </div>
-            <form className="auth-card" onSubmit={submit}>
-              <div className="auth-tabs">
-                <button type="button" className={authView === "login" ? "tab active" : "tab"} onClick={() => { setAuthView("login"); setMessage(""); }}>Log in</button>
-                <button type="button" className={authView === "signup" ? "tab active" : "tab"} onClick={() => { setAuthView("signup"); setMessage(""); }}>Create account</button>
-              </div>
-              <h2>{authView === "login" ? "Welcome back" : "Create your account"}</h2>
-              <p className="form-hint">Use your email and a password of at least 8 characters.</p>
-              <label htmlFor="email">Email address</label>
-              <input id="email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />
-              <label htmlFor="password">Password</label>
-              <input id="password" type="password" autoComplete={authView === "login" ? "current-password" : "new-password"} minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" />
-              <button className="submit-btn" type="submit" disabled={busy || !configured}>{busy ? "Please wait…" : authView === "login" ? "Log in securely" : "Create account"}</button>
-              {message && <p className="notice" role="status">{message}</p>}
-              {!configured && <p className="notice error">Authentication setup is incomplete. Check deployment environment variables.</p>}
-              <p className="small-print">Never share your password or broker credentials. Market research is informational and does not promise returns.</p>
-            </form>
+    <div className="shell">
+      <aside className="sidebar">
+        {brand}
+        <nav>{SIDEBAR.map((id) => <button key={id} type="button" className={view === id ? "side-link active" : "side-link"} onClick={() => open(id)}>
+          <span aria-hidden="true">{PAGES[id].icon}</span>{PAGES[id].label}</button>)}</nav>
+      </aside>
+
+      <header className="topbar">
+        {brand}
+        <span className="paper-chip">Virtual money</span>
+        <button type="button" className="avatar" aria-label="Account" onClick={() => open("account")}>{name.charAt(0).toUpperCase()}</button>
+      </header>
+
+      <main className="content">
+        <div className="page-heading"><h1>{view === "home" ? `Hello, ${name}` : page.title}</h1>{page.help && <p>{page.help}</p>}</div>
+        {angel.message && <p className="notice" role="status">{angel.message}</p>}
+        <Monitor />
+        {!angel.connected && (["live", "scanner", "trade", "paper", "alerts", "ml"] as View[]).includes(view) && <div className="connect-bar">
+          <span>Connect Angel One first to get live data.</span>{connectButton}
+        </div>}
+
+        {view === "home" && <>
+          <section className="card status-card">
+            <div><span className={marketOpen() ? "dot on" : "dot"} />{marketOpen() ? "Market is open" : "Market is closed"}<small>NSE, Mon–Fri, 9:15 to 3:30</small></div>
+            <div><span className={angel.connected ? "dot on" : "dot"} />{angel.connected ? "Angel One connected" : "Angel One not connected"}<small>Needed for live prices</small></div>
+            {!angel.connected && connectButton}
           </section>
-          <footer className="auth-footer"><span>BHARATTRADER AI · RESEARCH & PAPER TRADING</span><span>Risk first · No live orders</span></footer>
-        </>
-      ) : (
-        <div className="dashboard-layout">
-          <aside className="sidebar">
-            <div className="brand sidebar-brand"><span className="brand-mark">B</span><span>BharatTrader <b>AI</b></span></div>
-            <div className="sidebar-status"><span className="status-dot" /> PAPER MODE ACTIVE</div>
-            {(["WORKSPACE", "MARKETS", "INTELLIGENCE", "SIMULATION"] as const).map((group) => (
-              <div className="nav-group" key={group}>
-                <p>{group}</p>
-                {navigation.filter((item) => item.group === group).map((item) => (
-                  <button key={item.id} type="button" className={activeView === item.id ? "side-link active" : "side-link"} onClick={() => setActiveView(item.id)}>
-                    <span className="side-icon">{item.icon}</span><span>{item.label}</span>
-                    {activeView === item.id && <span className="side-active-mark" />}
-                  </button>
-                ))}
-              </div>
-            ))}
-            <div className="sidebar-bottom">
-              <div className="connection-card">
-                <span className={angelProfile ? "connection-dot connected" : "connection-dot"} />
-                <div><strong>Angel One</strong><small>{angelProfile ? "Read-only verified" : "Connection not verified"}</small></div>
-              </div>
-              <button className="sidebar-signout" onClick={signOut} disabled={busy}>{busy ? "Signing out…" : "↪ Sign out"}</button>
-            </div>
-          </aside>
+          <h2>What would you like to do?</h2>
+          <ToolList views={TOOLS} open={open} />
+        </>}
 
-          <section className="dashboard-main">
-            <header className="dashboard-topbar">
-              <div className="breadcrumb">BharatTrader AI <span>/</span> {currentPage.title}</div>
-              <div className="topbar-right"><span className="user-chip">{user.email}</span><span className="paper-chip"><span className="status-dot" /> SIMULATION</span></div>
-            </header>
+        {view === "more" && <ToolList views={MORE} open={open} />}
 
-            <div className="page-content">
-              <div className="page-heading">
-                <div><p className="eyebrow">{currentPage.eyebrow}</p><h1>{currentPage.title}</h1><p>{currentPage.description}</p></div>
-                <div className="page-heading-actions">
-                  <span className="market-safety-pill">READ ONLY DATA</span>
-                  {activeView === "overview" && <button className="outline-btn" onClick={connectAngelOne} disabled={angelBusy}>{angelBusy ? "Verifying…" : angelProfile ? "Verify broker" : "Connect Angel One"}</button>}
-                </div>
-              </div>
-
-              {angelMessage && <p className="notice" role="status">{angelMessage}</p>}
-              <div className="simulation-banner"><span className="banner-icon">✓</span><div><strong>Simulation environment</strong><p>Market data is read-only. No real buy/sell orders are sent from BharatTrader AI.</p></div></div>
-
-              {activeView === "overview" && (
-                <>
-                  <div className="overview-intro-grid">
-                    <div className="overview-callout"><span className="callout-label">YOUR WORKSPACE</span><h2>Stay informed.<br /><em>Stay disciplined.</em></h2><p>Monitor verified market snapshots, discover contracts and move into research without mixing simulated trades with real broker activity.</p></div>
-                    <div className="overview-quickstats">
-                      <div className="quickstat"><span>DATA CONNECTION</span><strong>{angelProfile ? "Verified" : "Not verified"}</strong><small>Angel One · read only</small></div>
-                      <div className="quickstat"><span>EXECUTION MODE</span><strong>Paper only</strong><small>Real orders disabled</small></div>
-                      <div className="quickstat"><span>RESEARCH STATUS</span><strong>In progress</strong><small>Signals not enabled</small></div>
-                    </div>
-                  </div>
-                  <MarketWatch />
-                  <div className="overview-bottom-grid">
-                    <button className="launch-card" onClick={() => setActiveView("scanner")}><span>⌕</span><strong>Open market scanner</strong><small>Search and scan up to 50 selected contracts</small><b>Explore →</b></button>
-                    <button className="launch-card" onClick={() => setActiveView("instruments")}><span>▤</span><strong>Explore instruments</strong><small>Find equities, futures and options contracts</small><b>Explore →</b></button>
-                    <button className="launch-card" onClick={() => setActiveView("charts")}><span>⌁</span><strong>Chart data lab</strong><small>Inspect historical candle API responses</small><b>Explore →</b></button>
-                  </div>
-                </>
-              )}
-
-              {activeView === "scanner" && <MarketScanner />}
-              {activeView === "instruments" && <InstrumentExplorer />}
-              {activeView === "charts" && <AngelOneMarketData onReconnect={connectAngelOne} />}
-
-              {activeView === "research" && <ResearchNews />}
-
-              {activeView === "paper" && <PaperPortfolio />}
-
-              {activeView === "backtesting" && <BacktestingLab />}
-
-              <footer className="dashboard-footer"><span>BHARATTRADER AI</span><span>Data quality first · Paper trading only · No live orders</span></footer>
-            </div>
+        {view === "account" && <>
+          <section className="card profile">
+            <span className="avatar large" aria-hidden="true">{name.charAt(0).toUpperCase()}</span>
+            <div><strong>{name}</strong><span className="user-email">{user.email}</span></div>
           </section>
-        </div>
-      )}
-    </main>
+          <section className="card">
+            <h2>Angel One</h2>
+            <p className="muted">{angel.connected ? "Connected, for reading data only." : "Connect to get live prices and candles."}</p>
+            {connectButton}
+          </section>
+          <section className="card">
+            <h2>Safety</h2>
+            <p className="muted">This website only does paper (virtual) trading. No order ever goes to your broker. You can change trade limits on the Trade plan page.</p>
+          </section>
+          {message && <p className="notice error" role="alert">{message}</p>}
+          <button type="button" className="danger-btn" onClick={() => void signOut()} disabled={busy}>{busy ? "Please wait…" : "Log out"}</button>
+        </>}
+
+        {view === "live" && <LiveChart />}
+        {view === "analyze" && <AnalyzePanel onConnect={() => void connectAngelOne()} />}
+        {view === "scanner" && <Scanner onPick={(symbol) => { setPicked(symbol); open("trade"); }} />}
+        {view === "trade" && <TradeDesk key={picked} initialSymbol={picked} />}
+        {view === "paper" && <Portfolio />}
+        {view === "alerts" && <Alerts />}
+        {view === "ml" && <MlPanel />}
+        {view === "research" && <ResearchNews />}
+        <p className="footnote">Signals come from fixed rules. Profit is not guaranteed.</p>
+      </main>
+
+      <nav className="tabbar">{TABS.map((id) => <button key={id} type="button" className={tab === id ? "active" : ""} onClick={() => open(id)}>
+        <span aria-hidden="true">{PAGES[id].icon}</span>{PAGES[id].label}</button>)}</nav>
+    </div>
   );
 }
