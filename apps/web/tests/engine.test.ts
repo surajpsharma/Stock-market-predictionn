@@ -72,3 +72,12 @@ test("both directions get a watch level and late intraday entries are closed", (
   assert.equal(late.entryClosed, true);
   assert.ok(late.watch.above > late.watch.below);
 });
+
+test("a waiting stock carries a trend-side level, never a signal", () => {
+  const flat = Array.from({ length: 80 }, (_, i) => ({ timestamp: new Date(Date.UTC(2026, 0, 1) + i * 86400000).toISOString(), open: 100 + i * 0.1, high: 120, low: 99 + i * 0.1, close: 100 + i * 0.1, volume: 1000 }));
+  const result = analyze(flat, "delivery");
+  assert.equal(result.verdict, "WAIT");
+  assert.equal(result.pending?.side, "BUY");
+  assert.equal(result.pending?.entry, 120);
+  assert.ok(result.pending!.stop < 120 && result.pending!.target > 120);
+});

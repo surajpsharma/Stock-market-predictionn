@@ -161,6 +161,8 @@ export type Analysis = {
   history: History | null; lastClose: number; lastTime: string;
   /** Breakout levels to watch in either direction, and whether the intraday entry window has closed. */
   watch: { above: number; below: number }; entryClosed: boolean;
+  /** For a WAIT with no signal: the trend-side level to wait for. Not a signal. */
+  pending: (Levels & { side: Side }) | null;
 };
 
 export function analyze(candles: Candle[], mode: Mode): Analysis {
@@ -178,10 +180,13 @@ export function analyze(candles: Candle[], mode: Mode): Analysis {
     lastClose: candles[i].close, lastTime: candles[i].timestamp,
     watch: { above: Math.max(...recent.map((c) => c.high)), below: Math.min(...recent.map((c) => c.low)) },
     entryClosed: mode === "intraday" && s.bars[i].minute > 885,
+    pending: null as Analysis["pending"],
   };
   if (!signal) {
     const trend = s.ema20[i] > s.ema50[i] ? "up" : "down";
-    return { ...base, verdict: "WAIT", signalSide: null, levels: null, history: null,
+    const side: Side | null = base.entryClosed ? null : trend === "up" ? "BUY" : mode === "intraday" ? "SELL" : null;
+    const pending = side ? { side, ...levels(side, side === "BUY" ? base.watch.above : base.watch.below, s.atr[i]) } : null;
+    return { ...base, pending, verdict: "WAIT", signalSide: null, levels: null, history: null,
       reasons: [base.entryClosed
         ? "No new intraday entry after 2:45 PM. Analyze again after 9:30 on the next trading day."
         : `No new entry trigger right now. Trend ${trend}, RSI ${s.rsi[i].toFixed(0)}.`] };

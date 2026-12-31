@@ -150,18 +150,21 @@ export default function AnalyzePanel({ onConnect }: { onConnect: () => void }) {
           if (!r.result) return <tr key={r.name}><td><strong>{r.name}</strong></td><td colSpan={7} className="row-error">{r.error}</td></tr>;
           const { verdict, levels, history, lastTime } = r.result;
           const show = verdict !== "WAIT" && r.live;
+          const wait = r.live ? r.result.pending : null;
+          const plan = show ? levels! : wait;
           return <tr key={r.name}>
             <td><strong>{r.name}</strong><span className="symbol">{when(lastTime)}</span></td>
             <td><span className={"scanner-freshness " + (show ? "fresh" : "closed")}>{r.live ? verdict : "OLD DATA"}</span></td>
-            <td>{show ? money.format(levels!.entry) : "—"}</td>
-            <td>{show ? money.format(levels!.stop) : "—"}</td>
-            <td>{show ? money.format(levels!.target) : "—"}</td>
-            <td>{show && tab !== "fno" ? quantityFor(Number(capital), Number(riskPercent), levels!, 1) : "—"}</td>
+            <td className={wait ? "muted" : ""}>{plan ? `${wait ? (wait.side === "BUY" ? "Above " : "Below ") : ""}${money.format(plan.entry)}` : "—"}</td>
+            <td className={wait ? "muted" : ""}>{plan ? money.format(plan.stop) : "—"}</td>
+            <td className={wait ? "muted" : ""}>{plan ? money.format(plan.target) : "—"}</td>
+            <td className={wait ? "muted" : ""}>{plan && tab !== "fno" ? quantityFor(Number(capital), Number(riskPercent), plan, 1) : "—"}</td>
             <td>{history && history.samples >= RULES.minSamples ? `${history.winRate.toFixed(0)}% win · ${history.averageR.toFixed(2)}R · ${history.samples} trades` : history ? `Too little data (${history.samples})` : "—"}</td>
             <td><button type="button" className="refresh-btn" onClick={() => { setSelected(r.name); setOption(null); }}>Chart</button></td>
           </tr>;
         })}
       </tbody></table></div>}
+      {rows.some((r) => r.live && r.result?.pending) && <p className="notice">Grey rows are not signals yet. &quot;Above&quot; or &quot;Below&quot; is the price to wait for: once a candle closes past it, Analyze again and trade only if it shows BUY or SELL.</p>}
       {current && <div className="scanner-results">
         <h3>{current.name} · {current.live ? current.result!.verdict : "old data"}</h3>
         <Chart row={current} />
