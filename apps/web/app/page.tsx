@@ -10,8 +10,9 @@ import Portfolio from "./trader/portfolio";
 import Alerts from "./trader/alerts";
 import Monitor from "./trader/monitor";
 import LiveChart from "./trader/live";
+import MlPanel from "./ml/ml-panel";
 
-type View = "live" | "analyze" | "scanner" | "trade" | "paper" | "alerts" | "research";
+type View = "ml" | "live" | "analyze" | "scanner" | "trade" | "paper" | "alerts" | "research";
 type AuthView = "login" | "signup";
 type UserProfile = { email?: string };
 
@@ -31,10 +32,12 @@ const navigation: { id: View; label: string; icon: string; group: string }[] = [
   { id: "trade", label: "Trade plan", icon: "◷", group: "TRADE" },
   { id: "paper", label: "Paper broker", icon: "▣", group: "TRADE" },
   { id: "alerts", label: "Alerts", icon: "✳", group: "TRADE" },
+  { id: "ml", label: "ML prediction", icon: "✧", group: "INTELLIGENCE" },
   { id: "research", label: "News & insider", icon: "▤", group: "INTELLIGENCE" },
 ];
 
 const pageCopy: Record<View, { eyebrow: string; title: string; description: string }> = {
+  ml: { eyebrow: "MACHINE LEARNING", title: "ML prediction", description: "Model ka andaza, aur naye data par wo kitna sahi raha." },
   live: { eyebrow: "LIVE CANDLES", title: "Live chart", description: "Chalti candle par entry, stop-loss, target aur exit." },
   analyze: { eyebrow: "ONE CLICK ANALYSIS", title: "Analyze", description: "Intraday, delivery aur F&O ke liye entry, stop-loss, target aur history." },
   scanner: { eyebrow: "CHART SCANNER", title: "Scanner", description: "Breakout, flag aur oversold setup wale stocks." },
@@ -226,6 +229,7 @@ export default function Home() {
               <div className="simulation-banner"><span className="banner-icon">✓</span><div><strong>Simulation environment</strong><p>Market data is read-only. No real buy/sell orders are sent from BharatTrader AI.</p></div></div>
 
               <Monitor />
+              {activeView === "ml" && <MlPanel />}
               {activeView === "live" && <LiveChart />}
               {activeView === "analyze" && <AnalyzePanel onConnect={connectAngelOne} />}
               {activeView === "scanner" && <Scanner onPick={(symbol) => { setPicked(symbol); setActiveView("trade"); }} />}

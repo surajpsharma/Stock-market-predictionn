@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { trainModel } from "../app/ml/model.ts";
 import { dayTrades } from "../app/analysis-engine.ts";
 import { alertRings, checkEntry, checkRisk, DEFAULT_LIMITS, exitSignal, fullSessions, pastTrades, planExit, scanDaily, simulate, sizeTrade, type Candle, type Position } from "../app/trader/engine.ts";
 
@@ -78,4 +79,24 @@ test("live chart: entry on the next candle after a signal, exit when the forming
   assert.equal(open.exitReason, undefined);
   const [done] = dayTrades(bars, { ...forming, low: open.plan.stop - 1 });
   assert.equal(done.exitReason, "stop");
+});
+
+test("ml model: needs enough data, and finds no edge in pure noise", () => {
+  assert.equal(trainModel([], "BUY"), null);
+  let seed = 7, price = 1000;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const candles: Candle[] = [];
+  for (let d = 0, made = 0; made < 40; d += 1) {
+    const date = new Date(Date.UTC(2026, 8, 1 + d));
+    if (date.getUTCDay() % 6 === 0) continue;
+    made += 1;
+    for (let i = 0; i < 75; i += 1) {
+      price *= 1 + (random() - 0.5) * 0.004;
+      candles.push(candle(at(date.toISOString().slice(0, 10), i), price, price * 1.001, price * 0.999, 100 + Math.floor(random() * 100)));
+    }
+  }
+  const report = trainModel(candles, "BUY")!;
+  assert.ok(report.chance > 0 && report.chance < 100);
+  assert.ok(report.testDays >= 10);
+  assert.equal(report.useful, false);
 });
